@@ -6,7 +6,17 @@ package krawler;
  * than a frame is never lost.
  */
 final class Input {
-    enum Button { LEFT, RIGHT, UP, DOWN, JUMP, CLAW, BOMB, ROPE, START, RESTART, BACK }
+    /** The game's actions, with the names the controls screen shows. The page handles MUTE itself. */
+    enum Button {
+        LEFT("LEFT"), RIGHT("RIGHT"), UP("UP, OPEN"), DOWN("DOWN"), JUMP("JUMP"), CLAW("CLAW"), BOMB("YARN BOMB"),
+        ROPE("ROPE"), START("PAUSE"), RESTART("NEW RUN"), BACK("CHANGE CAT"), MUTE("SOUND");
+
+        final String title;
+
+        Button(String title) {
+            this.title = title;
+        }
+    }
 
     private final boolean[] held = new boolean[Button.values().length];
     private final boolean[] pressed = new boolean[Button.values().length];

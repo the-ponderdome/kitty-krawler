@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A CONTROLS screen, from the title screen or the pause screen (press Jump): change the keys (up to three per action) and the gamepad button for every action, with swaps when a key is taken and a reset to the defaults. The controls are saved in the browser, and the title screen and every hint show the keys as they are set.
+
 - Risk of Rain 2 style runs. A run clock and a difficulty that climbs with every minute and every stage (Very easy up to HAHAHAHA, shown as a bar): creatures get tougher, arrive more often, and chests cost more, so speed matters.
 - Creatures keep arriving over time, fading in out of the dark and hunting the cat. Kills give gold and experience; the cat levels up for more health and harder claws. Health is now a bar with numbers instead of hearts, and slowly comes back.
 - Chests to buy items with gold: small, big and golden chests, and a lucky cat that may pay out. 26 stacking items in common, uncommon and rare tiers, each with its own icon (sharp claws, catnip, tuna can, feather wand, bell collar, nine lives, thunder purr and more). The HUD shows them with counts; hover or pause to read what each does, and a banner explains each new pickup.
