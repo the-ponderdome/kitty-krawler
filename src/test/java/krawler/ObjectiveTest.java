@@ -124,6 +124,50 @@ class ObjectiveTest {
     }
 
     @Test
+    void theFrostBatGetsAtACatUnderALowCeiling() {
+        // The cat stands in a slot under a thick slab; the bat must come at it from the side
+        // rather than hang above the slab where it cannot dive.
+        World world = TestLevels.world(CatType.PUMA,
+                "........................",
+                "........................",
+                "............########....",
+                "............########....",
+                "............####........",
+                "............####S.......",
+                "########################");
+        Player cat = world.player;
+        Boss bat = new Boss.FrostBat();
+        bat.x = 6 * Tile.SIZE;
+        bat.y = 2 * Tile.SIZE;
+        world.addEnemy(bat, false);
+        Input in = new Input();
+        int hits = 0;
+        for (double t = 0; t < 20; t += 1.0 / 60) {
+            cat.run.health = cat.run.maxHealth();
+            world.step(in, 1.0 / 60);
+            if (cat.run.health < cat.run.maxHealth()) {
+                hits++;
+            }
+        }
+        // Wedged above the slab it managed about one hit every four seconds, after each warp.
+        assertTrue(hits >= 8, "the bat keeps reaching the cat, hits: " + hits);
+    }
+
+    @Test
+    void aClearWayIsBlockedByRockButNotByOpenAir() {
+        World world = TestLevels.world(CatType.PUMA,
+                "..........",
+                "....#.....",
+                "....#.....",
+                "S.........");
+        Body box = new Body(16, 12);
+        box.x = 2 * Tile.SIZE;
+        box.y = 2 * Tile.SIZE;
+        assertFalse(world.clearWay(box, 8 * Tile.SIZE, 2.5 * Tile.SIZE), "through the pillar");
+        assertTrue(world.clearWay(box, 2.5 * Tile.SIZE, 4.5 * Tile.SIZE), "straight down to the floor");
+    }
+
+    @Test
     void theFinalStageHasNoFlapAndBeatingTheDogWinsTheRun() {
         Run run = BotTest.tough(CatType.CLAUDE, 3, Run.FINAL);
         World world = new World(run);

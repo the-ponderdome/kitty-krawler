@@ -24,6 +24,9 @@ final class Bot {
     /** Seconds spent going after the current loot, and loot given up on, by cell, this stage. */
     private double goalTime;
     private final java.util.Set<Integer> givenUp = new java.util.HashSet<>();
+    /** The shortest way left to each goal so far, by cell, and how long since any got shorter. */
+    private final java.util.Map<Integer, Integer> bestLeft = new java.util.HashMap<>();
+    private double noProgress;
     private World stage;
 
     Bot(CatType cat) {
@@ -76,7 +79,9 @@ final class Bot {
         if (stage != world) {
             stage = world;
             givenUp.clear();
+            bestLeft.clear();
             goalTime = 0;
+            noProgress = 0;
         }
         goalTime += dt;
         if (goalTime > 20 && (goalX != level.exitX || goalY != level.exitY)) {
@@ -109,6 +114,9 @@ final class Bot {
             ropeTried = false;
         } else {
             stuck += dt;
+        }
+        if (!level.arena && watchProgress(world, cell, dt)) {
+            return;
         }
         if (!p.onGround && p.state == Player.State.NORMAL && aimCol >= 0) {
             // Mid-jump: carry it through to the planned landing before planning again.
@@ -241,6 +249,45 @@ final class Bot {
         if (stuck > 2.5) {
             unstick(p);
         }
+    }
+
+    /**
+     * Notices a way that is not working out: a jump that keeps failing moves the cat between
+     * cells without getting it closer, which the same-cell check cannot see. Loot is given up;
+     * on the way to the flap the bot throws a rope for a new way up, or hops about. True when it
+     * acted this step.
+     */
+    private boolean watchProgress(World world, int cell, double dt) {
+        Level level = world.level;
+        int index = indexOf(cell);
+        int goal = goalX + goalY * level.w;
+        if (world.flap.charging() || index < 0) {
+            noProgress = world.flap.charging() ? 0 : noProgress + dt;
+        } else {
+            int left = path.length - 1 - index;
+            if (left < bestLeft.getOrDefault(goal, Integer.MAX_VALUE)) {
+                bestLeft.put(goal, left);
+                noProgress = 0;
+            } else {
+                noProgress += dt;
+            }
+        }
+        if (noProgress < 8 || !world.player.onGround) {
+            return false;
+        }
+        noProgress = 0;
+        bestLeft.clear();
+        replan = 0;
+        if (goalX != level.exitX || goalY != level.exitY) {
+            givenUp.add(goal);
+            return false;
+        }
+        if (world.player.run.ropes > 0) {
+            tap(Input.Button.ROPE);
+            return true;
+        }
+        stuck = 3.5;
+        return false;
     }
 
     private void jump(int col) {

@@ -96,7 +96,7 @@ final class Hud {
         }
         rect(g, 0x1a2a3a, bx, by + 6, bw, 1);
         rect(g, 0x8ad8ff, bx, by + 6, (int) (bw * run.xp / Run.xpToNext(run.level)), 1);
-        String hp = (int) Math.ceil(run.health + run.shield) + "/" + (int) Math.round(run.maxHealth());
+        String hp = (int) Math.ceil(run.health + run.shield) + "/" + (int) Math.round(max);
         PixelFont.shadowed(g, hp, bx + bw + 4, 9, 1, low ? "#ff8a8a" : "#c8f0c8");
 
         int x = 146;
@@ -112,22 +112,25 @@ final class Hud {
         difficulty(run, W - 112, 2, 108);
     }
 
-    /** The clock, the difficulty's name and a bar filling toward the next one. */
+    /**
+     * The difficulty's name over a bar filling toward the next one, with the clock beside the
+     * bar. The name gets the whole line, so even I'M COMING FOR YOU clears the gold.
+     */
     private void difficulty(Run run, int x, int y, int w) {
         double c = run.coefficient();
         int label = Difficulty.label(c);
-        String clock = Run.clock(run.time);
-        PixelFont.shadowed(g, clock, x + w - PixelFont.width(clock, 1), y, 1, "#f3ede4");
         String name = Difficulty.LABELS[label];
-        PixelFont.shadowed(g, name, x + w - PixelFont.width(clock, 1) - 6 - PixelFont.width(name, 1), y, 1,
-                css(Difficulty.COLORS[label]));
-        int by = y + 9;
+        PixelFont.shadowed(g, name, x + w - PixelFont.width(name, 1), y, 1, css(Difficulty.COLORS[label]));
+        String clock = Run.clock(run.time);
+        int cw = PixelFont.width(clock, 1);
+        PixelFont.shadowed(g, clock, x + w - cw, y + 9, 1, "#f3ede4");
+        int bw = w - cw - 4, by = y + 11;
         int next = Difficulty.COLORS[Math.min(Difficulty.COLORS.length - 1, label + 1)];
-        rect(g, Painter.mix(next, 0, 0.7), x, by, w, 4);
-        rect(g, Difficulty.COLORS[label], x, by, (int) (w * Difficulty.progress(c)), 4);
+        rect(g, Painter.mix(next, 0, 0.7), x, by, bw, 4);
+        rect(g, Difficulty.COLORS[label], x, by, (int) (bw * Difficulty.progress(c)), 4);
         // A tick for each label still to come keeps the bar reading as a ladder of steps.
         for (int i = 1; i < 4; i++) {
-            rect(g, 0x0b0a10, x + i * w / 4, by, 1, 4);
+            rect(g, 0x0b0a10, x + i * bw / 4, by, 1, 4);
         }
     }
 
@@ -344,11 +347,9 @@ final class Hud {
             PixelFont.centered(g, run.cat.name + "'S RUN IS OVER", W / 2, py + 17, 1, "#ff8a8a");
             PixelFont.centered(g, "KILLED BY " + run.cause, W / 2, py + 28, 1, "#f3ede4");
         }
-        int label = Difficulty.label(run.coefficient());
         String[][] rows = {
             {"TIME", Run.clock(run.time)}, {"STAGE", won ? "ALL 7" : (run.stage + 1) + " " + Theme.forStage(run.stage).title},
             {"LEVEL", String.valueOf(run.level)}, {"KILLS", String.valueOf(run.kills)},
-            {"GOLD", String.valueOf(run.goldEarned)}, {"DIFFICULTY", Difficulty.LABELS[label]},
         };
         int y = py + 44;
         for (int i = 0; i < rows.length; i++) {
@@ -356,8 +357,16 @@ final class Hud {
             int ry = y + (i / 2) * 11;
             PixelFont.shadowed(g, rows[i][0], cx, ry, 1, "#8a8478");
             String value = rows[i][1];
-            String color = i == 5 ? css(Difficulty.COLORS[label]) : "#ffd24a";
-            PixelFont.shadowed(g, value, cx + cw - PixelFont.width(value, 1), ry, 1, color);
+            PixelFont.shadowed(g, value, cx + cw - PixelFont.width(value, 1), ry, 1, "#ffd24a");
+        }
+        // Gold and the difficulty share a centered line: the difficulty's name can be long.
+        int label = Difficulty.label(run.coefficient());
+        String[] parts = {"GOLD ", String.valueOf(run.goldEarned), "   DIFFICULTY ", Difficulty.LABELS[label]};
+        String[] colors = {"#8a8478", "#ffd24a", "#8a8478", css(Difficulty.COLORS[label])};
+        int lx = W / 2 - PixelFont.width(String.join("", parts), 1) / 2;
+        for (int i = 0; i < parts.length; i++) {
+            PixelFont.shadowed(g, parts[i], lx, y + 22, 1, colors[i]);
+            lx += PixelFont.width(parts[i], 1) + 1;
         }
         y += 40;
         PixelFont.centered(g, "ITEMS (" + run.itemTotal() + ")", W / 2, y, 1, "#c8c0b4");

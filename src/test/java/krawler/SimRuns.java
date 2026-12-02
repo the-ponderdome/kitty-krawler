@@ -31,7 +31,15 @@ class SimRuns {
             int got = game.screen == Game.Screen.WON ? Run.STAGES : run.stage;
             if (since >= 300) {
                 stuck++;
-                System.out.println(cat.name + " " + run.seedText() + ": the bot got lost on stage " + (run.stage + 1));
+                World w = game.world;
+                Player p = w.player;
+                int px = Level.cell(p.centerX()), py = Level.cell(p.bottom() - 1);
+                System.out.println(cat.name + " " + run.seedText() + ": the bot got lost on stage " + (run.stage + 1)
+                        + " flap=" + w.flap.state + String.format(" %.2f", w.flap.charge) + " boss=" + w.bossAlive()
+                        + " cat=" + px + "," + py + " " + p.state + " flapAt=" + w.level.exitX + "," + w.level.exitY
+                        + " reach=" + Reach.canReach(w.level, px, py, w.level.exitX, w.level.exitY)
+                        + (w.boss != null ? " bossAt=" + Level.cell(w.boss.centerX()) + "," + Level.cell(w.boss.centerY()) : "")
+                        + " ropes=" + run.ropes + " bombs=" + run.bombs);
                 continue;
             }
             reached[got]++;

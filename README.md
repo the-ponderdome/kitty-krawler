@@ -94,7 +94,7 @@ Ledges: push into a wall while falling past its top edge to grab it, then press 
 - `?stage=3` starts the first run at that stage (1 to 7; 7 is the big dog).
 - `?items=12` starts the first run with that many random items.
 - `?bot=puma` or `?bot=claude` lets a simple autopilot play; it is the same `Bot` the JUnit tests use to check that stages can be cleared through the real physics. It opens chests it can pay for, wakes the flap, fights there, and goes through.
-- `SimRuns` (in the test sources) plays whole runs with the bot at normal health and prints how far each got, as a rough check on balance: `java -cp target/classes:target/test-classes krawler.SimRuns 40` after a build. The bot never dodges, so it does worse than a person.
+- `SimRuns` (in the test sources) plays whole runs with the bot at normal health and prints how far each got (and where the bot lost its way, when it does), as a rough check on balance: `java -cp target/classes:target/test-classes krawler.SimRuns 40` after a build. The bot never dodges, so it does worse than a person.
 
 ## Code
 

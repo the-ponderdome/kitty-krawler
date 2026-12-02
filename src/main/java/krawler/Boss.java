@@ -36,7 +36,9 @@ abstract class Boss extends Enemy {
     void track(World world, double dt) {
         Player cat = world.player;
         boolean engaged = flash > 0 || overlaps(cat.x - 4, cat.y - 4, cat.w + 8, cat.h + 8);
-        lost = !engaged && !cat.dead() && warp <= 0 ? lost + dt : 0;
+        // A flier with no straight way to the cat is wedged behind rock: give up on it sooner.
+        double rate = flies() && !world.clearWay(this, cat.centerX(), cat.centerY()) ? 2 : 1;
+        lost = !engaged && !cat.dead() && warp <= 0 ? lost + dt * rate : 0;
         if (lost > 6) {
             double ox = centerX(), oy = centerY();
             if (world.place(this, Level.cell(cat.centerX()), Level.cell(cat.centerY()), 7, flies(), 3, true)) {
@@ -194,13 +196,22 @@ abstract class Boss extends Enemy {
             switch (phase) {
                 case 0 -> {
                     double tx = cat.centerX() + Math.sin(anim * 1.3) * 36 - centerX();
-                    double ty = cat.centerY() - 58 - centerY();
+                    // Hover well over the cat, but under any low ceiling above it.
+                    double room = 0;
+                    while (room < 58 && !world.level.solidAt(cat.centerX(), cat.centerY() - room - h)) {
+                        room += 4;
+                    }
+                    double ty = cat.centerY() - room - centerY();
                     double length = Math.max(1, Math.sqrt(tx * tx + ty * ty));
                     double speed = Math.min(85, length * 2);
                     vx += (tx / length * speed - vx) * Math.min(1, dt * 3);
                     vy += (ty / length * speed - vy) * Math.min(1, dt * 3);
                     facing = cat.centerX() < centerX() ? -1 : 1;
-                    if (timer <= 0 && !cat.dead()) {
+                    if (timer <= 0 && !cat.dead()
+                            && !world.clearWay(this, cat.centerX(), cat.centerY())) {
+                        // No dive into rock: wait for a clear way at the cat.
+                        timer = 0.3;
+                    } else if (timer <= 0 && !cat.dead()) {
                         phase = 1;
                         timer = 0.5;
                         vx = vy = 0;

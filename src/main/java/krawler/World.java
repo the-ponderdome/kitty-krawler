@@ -678,7 +678,7 @@ final class World {
         return place(e, ax, ay, range, air, away, false);
     }
 
-    /** As above; with toCat, only where it can get at the cat: in sight for fliers, a walk away for the rest. */
+    /** As above; with toCat, only where it can get at the cat: a straight flight for fliers, a walk for the rest. */
     boolean place(Enemy e, int ax, int ay, int range, boolean air, int away, boolean toCat) {
         int catX = Level.cell(player.centerX()), catY = Level.cell(player.centerY());
         for (int attempt = 0; attempt < 80; attempt++) {
@@ -702,7 +702,7 @@ final class World {
                 }
                 e.placeOnTile(tx, ty);
             }
-            if (fits(e) && (!toCat || (air ? inSight(e.centerX(), e.centerY(), player.centerX(), player.centerY())
+            if (fits(e) && (!toCat || (air ? clearWay(e, player.centerX(), player.centerY())
                     : Reach.canReach(level, tx, ty, catX, Level.cell(player.bottom() - 1))))) {
                 return true;
             }
@@ -717,6 +717,26 @@ final class World {
             double t = d / length;
             if (level.solidAt(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t)) {
                 return false;
+            }
+        }
+        return true;
+    }
+
+    /** Whether a body could fly straight from where it is until its middle reaches a point. */
+    boolean clearWay(Body b, double toX, double toY) {
+        double x0 = b.centerX(), y0 = b.centerY();
+        double length = Math.sqrt((toX - x0) * (toX - x0) + (toY - y0) * (toY - y0));
+        // A little slack: the flight ends against the cat, which may stand right on the floor.
+        double hw = b.w / 2 - 4, hh = b.h / 2 - 4;
+        for (double d = 0; d <= length; d += 4) {
+            double t = length == 0 ? 0 : d / length;
+            double cx = x0 + (toX - x0) * t, cy = y0 + (toY - y0) * t;
+            for (int i = -1; i <= 1; i++) {
+                for (int j = -1; j <= 1; j++) {
+                    if ((i != 0 || j != 0) && level.solidAt(cx + i * hw, cy + j * hh)) {
+                        return false;
+                    }
+                }
             }
         }
         return true;
