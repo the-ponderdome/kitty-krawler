@@ -265,6 +265,7 @@ final class Hud {
 
     void drawPause(Game game) {
         Run run = game.run;
+        Bindings keys = game.bindings;
         int rows = Math.max(1, (run.collected.size() + Game.PAUSE_COLUMNS - 1) / Game.PAUSE_COLUMNS);
         int pw = 300, ph = 116 + rows * SLOT, px = W / 2 - pw / 2, py = (H - ph) / 2 + 8;
         panel(px, py, pw, ph, 0x5a4a3a);
@@ -276,7 +277,8 @@ final class Hud {
         int gx = W / 2 - Game.PAUSE_COLUMNS * SLOT / 2, gy = py + 42;
         if (items.isEmpty()) {
             PixelFont.centered(g, "NO ITEMS YET", W / 2, gy + 6, 1, "#8a8478");
-            PixelFont.centered(g, "PRESS UP AT A CHEST TO BUY ONE", W / 2, gy + 18, 1, "#8a8478");
+            PixelFont.centered(g, "PRESS " + keys.label(Input.Button.UP) + " AT A CHEST TO BUY ONE", W / 2, gy + 18, 1,
+                    "#8a8478");
         }
         for (int i = 0; i < items.size(); i++) {
             Item item = items.get(i);
@@ -296,19 +298,38 @@ final class Hud {
             String head = item.title + "  X" + run.count(item) + "  " + item.tier.title;
             PixelFont.centered(g, head, W / 2, iy, 1, css(item.tier.color));
             PixelFont.centered(g, item.effect, W / 2, iy + 11, 1, "#f3ede4");
-            PixelFont.centered(g, "ARROWS: LOOK AT YOUR ITEMS", W / 2, iy + 24, 1, "#5a5448");
+            PixelFont.centered(g, keys.moveText(30) + ": LOOK AT YOUR ITEMS", W / 2, iy + 24, 1, "#5a5448");
         }
-        String[][] keys = {{"ESC", "PLAY"}, {"R", "NEW RUN"}, {"T", "CAT"}, {"M", "SOUND"}};
-        int x = px + 18;
-        for (String[] row : keys) {
-            PixelFont.shadowed(g, row[0], x, py + ph - 14, 1, "#ffd24a");
-            PixelFont.shadowed(g, row[1], x + PixelFont.width(row[0], 1) + 5, py + ph - 14, 1, "#f3ede4");
-            x += PixelFont.width(row[0] + row[1], 1) + 22;
+        hints(new String[][] {
+            {keys.label(Input.Button.START), "PLAY"}, {keys.label(Input.Button.JUMP), "CONTROLS"},
+            {keys.label(Input.Button.RESTART), "NEW RUN"}, {keys.label(Input.Button.BACK), "CAT"},
+            {keys.label(Input.Button.MUTE), "SOUND"},
+        }, py + ph - 14, pw - 16);
+    }
+
+    /** Key hints in a line, centered, as many as fit in the width. */
+    private void hints(String[][] rows, int y, int width) {
+        int gap = 12, total = -gap, count = 0;
+        for (String[] row : rows) {
+            int w = PixelFont.width(row[0], 1) + 5 + PixelFont.width(row[1], 1);
+            if (total + gap + w > width) {
+                break;
+            }
+            total += gap + w;
+            count++;
+        }
+        int x = W / 2 - total / 2;
+        for (int i = 0; i < count; i++) {
+            String[] row = rows[i];
+            PixelFont.shadowed(g, row[0], x, y, 1, "#ffd24a");
+            PixelFont.shadowed(g, row[1], x + PixelFont.width(row[0], 1) + 5, y, 1, "#f3ede4");
+            x += PixelFont.width(row[0], 1) + 5 + PixelFont.width(row[1], 1) + gap;
         }
     }
 
     void drawCleared(Game game) {
         Run run = game.run;
+        Bindings keys = game.bindings;
         int done = run.stage - 1;
         panel(W / 2 - 110, 40, 220, 124, 0x5a4a3a);
         PixelFont.centered(g, Run.stageName(done) + " CLEARED!", W / 2, 50, 2, "#ffd24a");
@@ -328,13 +349,14 @@ final class Hud {
         int label = Difficulty.label(run.coefficient());
         PixelFont.centered(g, "DIFFICULTY: " + Difficulty.LABELS[label], W / 2, y + 18, 1, css(Difficulty.COLORS[label]));
         if ((int) (time * 2) % 2 == 0) {
-            PixelFont.centered(g, "PRESS JUMP", W / 2, y + 32, 1, "#8a8478");
+            PixelFont.centered(g, "PRESS " + keys.label(Input.Button.JUMP), W / 2, y + 32, 1, "#8a8478");
         }
     }
 
     /** The end of a run, won or lost: how it went, and everything collected. */
     void drawSummary(Game game, boolean won) {
         Run run = game.run;
+        Bindings keys = game.bindings;
         double appear = Math.min(1, game.screenTime * 3);
         g.setGlobalAlpha(appear);
         int pw = 300, ph = 196, px = W / 2 - pw / 2, py = 10;
@@ -381,8 +403,94 @@ final class Hud {
             PixelFont.centered(g, "NONE", W / 2, y + 13, 1, "#5a5448");
         }
         PixelFont.centered(g, "SEED " + run.seedText(), W / 2, py + ph - 32, 1, "#5a5448");
-        PixelFont.centered(g, "JUMP OR R: NEW RUN", W / 2, py + ph - 20, 1, (int) (time * 2) % 2 == 0 ? "#f3ede4" : "#c8c0b4");
-        PixelFont.centered(g, "T: CHANGE CAT", W / 2, py + ph - 10, 1, "#8a8478");
+        String again = keys.label(Input.Button.JUMP) + " OR " + keys.label(Input.Button.RESTART) + ": NEW RUN";
+        PixelFont.centered(g, again, W / 2, py + ph - 20, 1, (int) (time * 2) % 2 == 0 ? "#f3ede4" : "#c8c0b4");
+        PixelFont.centered(g, keys.label(Input.Button.BACK) + ": CHANGE CAT", W / 2, py + ph - 10, 1, "#8a8478");
         g.setGlobalAlpha(1);
+    }
+
+    // ---------------------------------------------------------------- controls
+
+    /** The controls screen: every action with its keys and gamepad button, and the cursor. */
+    void drawControls(ControlsMenu menu) {
+        Bindings keys = menu.bindings;
+        g.setGlobalAlpha(0.6);
+        rect(g, 0x05040a, 0, 0, W, H);
+        g.setGlobalAlpha(1);
+        int px = 4, py = 3, pw = W - 8, ph = H - 6;
+        panel(px, py, pw, ph, 0x5a4a3a);
+        PixelFont.centered(g, "CONTROLS", W / 2, py + 5, 2, "#ffd24a");
+        // Columns: the action, the key slots, the gamepad button.
+        int nameX = px + 8, colW = 74, firstX = px + 72;
+        int top = py + 24;
+        for (int c = 0; c <= ControlsMenu.PAD; c++) {
+            String head = c == ControlsMenu.PAD ? "GAMEPAD" : "KEY " + (c + 1);
+            PixelFont.shadowed(g, head, firstX + c * colW + 3, top, 1, "#8a8478");
+        }
+        int rowH = 10, y0 = top + 11;
+        for (int r = 0; r < ControlsMenu.ACTIONS.length; r++) {
+            Input.Button b = ControlsMenu.ACTIONS[r];
+            int y = y0 + r * rowH;
+            boolean rowPicked = menu.row == r;
+            PixelFont.shadowed(g, b.title, nameX, y + 1, 1, rowPicked ? "#ffd24a" : "#c8c0b4");
+            for (int c = 0; c <= ControlsMenu.PAD; c++) {
+                int x = firstX + c * colW;
+                boolean here = rowPicked && menu.col == c;
+                String text;
+                if (here && menu.listening) {
+                    text = (int) (time * 4) % 2 == 0 ? (c == ControlsMenu.PAD ? "PRESS BUTTON" : "PRESS A KEY") : "";
+                } else if (c == ControlsMenu.PAD) {
+                    text = keys.padLabel(b);
+                } else {
+                    String k = keys.key(b, c);
+                    text = k == null ? "" : Bindings.keyName(k).toUpperCase();
+                }
+                if (here) {
+                    rect(g, menu.listening ? 0x5a3a10 : 0x3a3020, x - 1, y - 1, colW - 2, rowH);
+                    outline(x - 1, y - 1, colW - 2, rowH, (int) (time * 4) % 2 == 0 ? 0xffd24a : 0xfff0b0);
+                }
+                String color = here ? "#ffffff" : c == ControlsMenu.PAD ? "#a8c8e8" : "#f3ede4";
+                PixelFont.shadowed(g, text.isEmpty() && !here ? "-" : text, x + 3, y + 1, 1,
+                        text.isEmpty() ? "#3a3440" : color);
+            }
+        }
+        // Reset and done, under the table.
+        int by = y0 + ControlsMenu.LAST * rowH + 4;
+        String[] buttons = {"RESET TO DEFAULTS", "DONE"};
+        int[] bx = {W / 2 - 110, W / 2 + 40};
+        for (int i = 0; i < buttons.length; i++) {
+            int w = PixelFont.width(buttons[i], 1) + 12;
+            boolean here = menu.row == ControlsMenu.LAST && menu.col == i;
+            rect(g, here ? 0x3a3020 : 0x1a1820, bx[i], by, w, 11);
+            outline(bx[i], by, w, 11, here ? ((int) (time * 4) % 2 == 0 ? 0xffd24a : 0xfff0b0) : 0x5a4a3a);
+            PixelFont.shadowed(g, buttons[i], bx[i] + 6, by + 2, 1, here ? "#ffffff" : "#c8c0b4");
+        }
+        // What just happened, or what to do.
+        String line;
+        String color;
+        if (menu.listening) {
+            Input.Button b = ControlsMenu.ACTIONS[menu.row];
+            int left = (int) Math.ceil(ControlsMenu.WAIT - menu.waited);
+            line = menu.col == ControlsMenu.PAD ? "PRESS A GAMEPAD BUTTON FOR " + b.title + "  (" + left + ")"
+                    : "PRESS A KEY FOR " + b.title + "   ESC: CANCEL  (" + left + ")";
+            color = "#ffd24a";
+        } else if (!menu.message.isEmpty()) {
+            line = menu.message;
+            color = menu.refused ? "#ff8a8a" : "#8fdc5a";
+        } else {
+            line = "STICK MOVES TOO.  KEYS ON TWO ACTIONS SWAP.";
+            color = "#5a5448";
+        }
+        PixelFont.centered(g, line, W / 2, by + 15, 1, color);
+        PixelFont.centered(g, "KEYBOARD: ARROWS MOVE  ENTER CHANGE  DELETE CLEAR  ESC BACK", W / 2, py + ph - 20, 1,
+                "#8a8478");
+        PixelFont.centered(g, "GAMEPAD: D-PAD MOVE  A CHANGE  Y CLEAR  B BACK", W / 2, py + ph - 10, 1, "#8a8478");
+    }
+
+    private void outline(int x, int y, int w, int h, int color) {
+        rect(g, color, x, y, w, 1);
+        rect(g, color, x, y + h - 1, w, 1);
+        rect(g, color, x, y, 1, h);
+        rect(g, color, x + w - 1, y, 1, h);
     }
 }

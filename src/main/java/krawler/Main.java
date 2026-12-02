@@ -18,7 +18,13 @@ public final class Main {
     private static final Game game = new Game(new Random());
     private static final Input input = new Input();
     private static final Audio audio = new Audio();
-    private static final boolean[] keys = new boolean[Input.Button.values().length];
+    /** Where the bindings are kept in the browser. */
+    private static final String SETTINGS = "kitty-krawler.controls";
+    /** Keys held now, by KeyboardEvent code. */
+    private static final java.util.Set<String> heldKeys = new java.util.HashSet<>();
+    /** The gamepad buttons held last frame, and those to ignore until they are let go. */
+    private static int lastPad, padIgnored;
+    private static int savedVersion;
     private static final java.util.List<Sfx> sounds = new java.util.ArrayList<>();
     private static HTMLCanvasElement canvas;
     private static Renderer renderer;
@@ -57,6 +63,8 @@ public final class Main {
         if (botCat != null) {
             bot = new Bot(botCat.equalsIgnoreCase("claude") ? CatType.CLAUDE : CatType.PUMA);
         }
+        game.bindings = Bindings.parse(loadSetting(SETTINGS));
+        savedVersion = game.bindings.version;
         resize();
 
         Window window = Window.current();
@@ -64,7 +72,7 @@ public final class Main {
         window.addEventListener("keydown", (KeyboardEvent e) -> key(e, true));
         window.addEventListener("keyup", (KeyboardEvent e) -> key(e, false));
         window.addEventListener("blur", (Event e) -> {
-            java.util.Arrays.fill(keys, false);
+            heldKeys.clear();
             input.releaseAll();
         });
         canvas.addEventListener("mousemove", (MouseEvent e) -> {
@@ -93,64 +101,114 @@ public final class Main {
     @JSBody(params = {"c", "y"}, script = "var r = c.getBoundingClientRect(); return (y - r.top) * c.height / r.height;")
     private static native double canvasY(HTMLCanvasElement c, double y);
 
-    /** Which game buttons the connected gamepads hold, one bit per Input.Button. */
+    /**
+     * The gamepad buttons held on any connected pad, one bit per button in the standard layout
+     * (0 to 16), then the left stick pushed left, right, up and down (bits 17 to 20).
+     */
     @JSBody(script = "var pads = navigator.getGamepads ? navigator.getGamepads() : [];"
             + "var m = 0;"
             + "for (var i = 0; i < pads.length; i++) {"
             + "  var p = pads[i]; if (!p) continue;"
-            + "  var b = function(n) { return p.buttons[n] && p.buttons[n].pressed; };"
+            + "  for (var n = 0; n < 17 && n < p.buttons.length; n++) { if (p.buttons[n].pressed) m |= 1 << n; }"
             + "  var ax = p.axes[0] || 0, ay = p.axes[1] || 0;"
-            + "  if (b(14) || ax < -0.4) m |= 1;"
-            + "  if (b(15) || ax > 0.4) m |= 2;"
-            + "  if (b(12) || ay < -0.5) m |= 4;"
-            + "  if (b(13) || ay > 0.5) m |= 8;"
-            + "  if (b(0)) m |= 16;"
-            + "  if (b(2)) m |= 32;"
-            + "  if (b(1)) m |= 64;"
-            + "  if (b(3)) m |= 128;"
-            + "  if (b(9)) m |= 256;"
-            + "  if (b(8)) m |= 1024;"
+            + "  if (ax < -0.4) m |= 1 << 17;"
+            + "  if (ax > 0.4) m |= 1 << 18;"
+            + "  if (ay < -0.5) m |= 1 << 19;"
+            + "  if (ay > 0.5) m |= 1 << 20;"
             + "}"
             + "return m;")
     private static native int gamepad();
+
+    @JSBody(params = "key", script = "try { return window.localStorage.getItem(key); } catch (e) { return null; }")
+    private static native String loadSetting(String key);
+
+    @JSBody(params = {"key", "value"}, script = "try { window.localStorage.setItem(key, value); } catch (e) {}")
+    private static native void saveSetting(String key, String value);
 
     /** Publishes a little state for scripted tests of the page. */
     @JSBody(params = "state", script = "document.body.setAttribute('data-state', state);")
     private static native void publish(String state);
 
-    private static Input.Button button(String code) {
-        return switch (code) {
-            case "ArrowLeft", "KeyA" -> Input.Button.LEFT;
-            case "ArrowRight", "KeyD" -> Input.Button.RIGHT;
-            case "ArrowUp", "KeyW" -> Input.Button.UP;
-            case "ArrowDown", "KeyS" -> Input.Button.DOWN;
-            case "KeyZ", "KeyK", "Space" -> Input.Button.JUMP;
-            case "KeyX", "KeyJ" -> Input.Button.CLAW;
-            case "KeyC", "KeyL" -> Input.Button.BOMB;
-            case "KeyV", "KeyI" -> Input.Button.ROPE;
-            case "Escape", "Enter", "KeyP" -> Input.Button.START;
-            case "KeyR" -> Input.Button.RESTART;
-            case "KeyT", "Backspace" -> Input.Button.BACK;
-            default -> null;
-        };
-    }
-
     private static void key(KeyboardEvent e, boolean down) {
         if (e.isCtrlKey() || e.isMetaKey() || e.isAltKey()) {
             return;
         }
-        if (down && e.getCode().equals("KeyM")) {
-            audio.toggleMute();
+        String code = e.getCode();
+        if (game.screen == Game.Screen.CONTROLS && bot == null) {
+            // The controls screen reads keys raw, so it works whatever the bindings are.
+            e.preventDefault();
+            if (down) {
+                game.controlsKey(code, e.isRepeat());
+                afterControls();
+            } else {
+                heldKeys.remove(code);
+            }
             return;
         }
-        Input.Button b = button(e.getCode());
+        Input.Button b = bindings().button(code);
         if (b == null) {
             return;
         }
         e.preventDefault();
-        keys[b.ordinal()] = down;
+        if (down) {
+            // A key still held from the controls screen counts only once it is pressed again.
+            if (e.isRepeat() && !heldKeys.contains(code)) {
+                return;
+            }
+            if (!e.isRepeat() && b == Input.Button.MUTE) {
+                audio.toggleMute();
+            }
+            heldKeys.add(code);
+        } else {
+            heldKeys.remove(code);
+        }
         if (bot == null) {
-            input.set(b, down);
+            input.set(b, keyHeld(b));
+        }
+    }
+
+    private static Bindings bindings() {
+        return game.bindings;
+    }
+
+    private static boolean keyHeld(Input.Button b) {
+        for (String k : bindings().keys(b)) {
+            if (heldKeys.contains(k)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Whether the gamepads hold an action's button (or, for moving, push the stick that way). */
+    private static boolean padHeld(Input.Button b, int pad) {
+        int bound = bindings().pad(b);
+        if (bound != Bindings.NONE && (pad & (1 << bound)) != 0) {
+            return true;
+        }
+        int stick = switch (b) {
+            case LEFT -> ControlsMenu.STICK_LEFT;
+            case RIGHT -> ControlsMenu.STICK_RIGHT;
+            case UP -> ControlsMenu.STICK_UP;
+            case DOWN -> ControlsMenu.STICK_DOWN;
+            default -> -1;
+        };
+        return stick >= 0 && (pad & (1 << stick)) != 0;
+    }
+
+    /**
+     * After the controls screen has had a key or button: saves changed bindings, and when the
+     * screen has closed, forgets what is held, so the key that closed it does not act in the game.
+     */
+    private static void afterControls() {
+        if (bindings().version != savedVersion) {
+            saveSetting(SETTINGS, bindings().serialize());
+            savedVersion = bindings().version;
+        }
+        if (game.screen != Game.Screen.CONTROLS) {
+            heldKeys.clear();
+            padIgnored = lastPad;
+            input.releaseAll();
         }
     }
 
@@ -170,13 +228,31 @@ public final class Main {
         double elapsed = lastFrame < 0 ? 0 : Math.min((timestamp - lastFrame) / 1000, 0.1);
         lastFrame = timestamp;
         accumulator += elapsed;
-        int pad = gamepad();
-        if (bot == null) {
-            for (Input.Button b : Input.Button.values()) {
-                input.set(b, keys[b.ordinal()] || (pad & (1 << b.ordinal())) != 0);
+        int raw = gamepad();
+        int fresh = raw & ~lastPad;
+        lastPad = raw;
+        padIgnored &= raw;
+        int pad = raw & ~padIgnored;
+        if (raw != 0) {
+            audio.unlock();
+        }
+        if (game.screen == Game.Screen.CONTROLS && bot == null) {
+            input.releaseAll();
+            for (int n = 0; n <= ControlsMenu.STICK_DOWN && game.screen == Game.Screen.CONTROLS; n++) {
+                if ((fresh & (1 << n)) != 0) {
+                    game.controlsPad(n);
+                    afterControls();
+                }
             }
-            if (pad != 0) {
-                audio.unlock();
+        } else {
+            int mute = bindings().pad(Input.Button.MUTE);
+            if (mute != Bindings.NONE && (fresh & pad & (1 << mute)) != 0) {
+                audio.toggleMute();
+            }
+            if (bot == null) {
+                for (Input.Button b : Input.Button.values()) {
+                    input.set(b, keyHeld(b) || padHeld(b, pad));
+                }
             }
         }
         while (accumulator >= STEP) {

@@ -72,6 +72,8 @@ At the end of a run, won or lost, a summary shows the time, stage, level, kills,
 
 ## Controls
 
+These are the defaults. Every one can be changed on the CONTROLS screen: pick CONTROLS on the title screen, or press Jump on the pause screen.
+
 | Action | Keyboard | Gamepad |
 | --- | --- | --- |
 | Move, climb | Arrows or WASD | D-pad or left stick |
@@ -82,9 +84,12 @@ At the end of a run, won or lost, a summary shows the time, stage, level, kills,
 | Open a chest, wake or go through the cat flap | Up | Up |
 | Look up / down | Hold Up / Down while standing | Same |
 | Pause (and look through your items with the arrows) | Esc, Enter or P | Start |
+| Controls screen (from the pause screen) | Jump | Jump |
 | New run (any time, and on the end screen) | R | A on the end screen |
 | Change cat (pause and end screens) | T | Back / Select |
 | Sound on / off | M | |
+
+On the CONTROLS screen each action has up to three keys and one gamepad button. Move with the arrows (or the d-pad or stick), press Enter or Space (A) on a cell, then press the new key (or button); Delete or Backspace (Y) clears a cell, and Esc (B) goes back. The screen reads these keys directly, so it works however the controls are set, and Esc always leaves it. A key or button that already belongs to another action swaps with it. A change that would leave an action with no key (or take away its only gamepad button) is refused, with a note saying why. "Reset to defaults" brings back the table above. The left stick always moves too. The game saves the controls in the browser and loads them on the next visit; the title screen, the pause screen and the other hints show the keys as they are set.
 
 Ledges: push into a wall while falling past its top edge to grab it, then press Up to climb on, Jump to jump off, or Down to let go. Down + Jump on a ladder top drops through it.
 
@@ -100,7 +105,7 @@ Ledges: push into a wall while falling past its top edge to grab it, then press 
 
 Package `krawler`, split by concern:
 
-- Rules with no browser code, tested with JUnit: `Game` (screens), `Run` (what lasts a whole run: cat, seed, stage, gold, health, level, items and the stats they add up to), `Difficulty` (the coefficient and everything scaled from it), `Item` and `Stats` (each item is one enum entry: tier, name, effect, icon and small hooks), `World` (one stage and how things in it meet), `Objective` (the cat flap), `Director` (creatures arriving over time), `Player`, `Creatures`, `Boss`, `Things` (including chests and item drops), `Physics` and `Body`, `Level` and `Tile`, `LevelGen`, `RoomTemplates` and `Reach` (generation and the on-foot path check), `Input`, `Bot`.
+- Rules with no browser code, tested with JUnit: `Game` (screens), `Run` (what lasts a whole run: cat, seed, stage, gold, health, level, items and the stats they add up to), `Difficulty` (the coefficient and everything scaled from it), `Item` and `Stats` (each item is one enum entry: tier, name, effect, icon and small hooks), `World` (one stage and how things in it meet), `Objective` (the cat flap), `Director` (creatures arriving over time), `Player`, `Creatures`, `Boss`, `Things` (including chests and item drops), `Physics` and `Body`, `Level` and `Tile`, `LevelGen`, `RoomTemplates` and `Reach` (generation and the on-foot path check), `Input` (the actions), `Bindings` (which keys and gamepad buttons press each action, the swap rule, saving to a line of text) and `ControlsMenu` (the controls screen), `Bot`.
 - Browser side: `Main` (keyboard, gamepad, mouse, loop), `Renderer` (the cave), `Hud` (everything over it: the bar, items, objective, pause and end screens), `Terrain`, `Painter`, `Art`, `Coat`, `PixelFont`, `Audio` (Web Audio sound effects made in code).
 
 To add an item, add one entry to `Item`: tier, name, one-line effect, a 12 x 12 icon as text, and whichever hooks it needs (`stats`, `onHit`, `onKill`, `update`, `stage`, `picked`, `saves`).

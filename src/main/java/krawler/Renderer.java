@@ -38,6 +38,8 @@ final class Renderer {
     private double camX, camY;
     private World cameraWorld;
     private double time;
+    /** The bindings, for the keys named in hints. */
+    private Bindings keys;
 
     Renderer(CanvasRenderingContext2D g) {
         this.g = g;
@@ -107,8 +109,18 @@ final class Renderer {
     void draw(Game game, double dt) {
         time += dt;
         hud.tick(dt);
+        keys = game.bindings;
         switch (game.screen) {
-            case TITLE -> drawTitle();
+            case TITLE -> drawTitle(game);
+            case CONTROLS -> {
+                if (game.controlsFrom == Game.Screen.PLAY) {
+                    drawWorld(game.world, 0);
+                    hud.drawPlay(game.world, true);
+                } else {
+                    cave();
+                }
+                hud.drawControls(game.controls);
+            }
             case SELECT -> drawSelect(game);
             case PLAY -> {
                 drawWorld(game.world, dt);
@@ -367,8 +379,9 @@ final class Renderer {
         }
         if (world.flap != null) {
             double dx = world.flapX() - p.centerX(), dy = world.flapY() - p.centerY();
-            String prompt = world.flap.state == Objective.State.IDLE ? "UP: WAKE THE CAT FLAP"
-                    : world.flap.open() ? "UP: GO THROUGH" : null;
+            String up = keys.label(Input.Button.UP);
+            String prompt = world.flap.state == Objective.State.IDLE ? up + ": WAKE THE CAT FLAP"
+                    : world.flap.open() ? up + ": GO THROUGH" : null;
             if (prompt != null && dx * dx + dy * dy < 48 * 48) {
                 PixelFont.centered(g, prompt, (int) Math.round(world.flapX() - cx), (int) Math.round(world.flapY() - cy) - 30, 1,
                         "#f3ede4");
@@ -676,7 +689,7 @@ final class Renderer {
         g.drawImage(image, x, y, image.getWidth() * scale, image.getHeight() * scale);
     }
 
-    private void drawTitle() {
+    private void drawTitle(Game game) {
         cave();
         String title = "KITTY KRAWLER";
         int tw = PixelFont.width(title, 4);
@@ -689,21 +702,42 @@ final class Renderer {
         PixelFont.centered(g, "PUMA", 58, 112, 1, "#e0c890");
         PixelFont.centered(g, "CLAUDE", W - 58, 112, 1, "#ff9a3c");
 
-        String[][] keys = {
-            {"MOVE", "ARROWS / WASD"}, {"JUMP", "Z / K / SPACE"}, {"CLAW", "X / J"},
-            {"YARN BOMB", "C / L"}, {"ROPE", "V / I"}, {"CHEST, FLAP, CLIMB", "UP"},
-            {"LOOK", "HOLD UP / DOWN"}, {"PAUSE", "ESC"}, {"NEW RUN, SOUND", "R, M"},
+        // The keys as they are bound now; the controls screen has the whole list.
+        String[][] rows = {
+            {"MOVE", keys.moveText(22)}, {"JUMP", keys.keysText(Input.Button.JUMP, 22)},
+            {"CLAW", keys.keysText(Input.Button.CLAW, 22)}, {"YARN BOMB", keys.keysText(Input.Button.BOMB, 22)},
+            {"ROPE", keys.keysText(Input.Button.ROPE, 22)}, {"CHEST, FLAP, CLIMB", keys.label(Input.Button.UP)},
+            {"PAUSE", keys.keysText(Input.Button.START, 22)},
+            {"NEW RUN, SOUND", keys.label(Input.Button.RESTART) + ", " + keys.label(Input.Button.MUTE)},
         };
-        int y = 70;
-        for (String[] k : keys) {
-            PixelFont.shadowed(g, k[0], W / 2 - 78, y, 1, "#8a8478");
-            PixelFont.shadowed(g, k[1], W / 2 + 78 - PixelFont.width(k[1], 1), y, 1, "#f3ede4");
+        int y = 66;
+        for (String[] k : rows) {
+            PixelFont.shadowed(g, k[0], W / 2 - 92, y, 1, "#8a8478");
+            PixelFont.shadowed(g, k[1], W / 2 + 92 - PixelFont.width(k[1], 1), y, 1, "#f3ede4");
             y += 10;
         }
-        PixelFont.centered(g, "GAMEPAD: A JUMP  X CLAW  B BOMB  Y ROPE", W / 2, y + 4, 1, "#8a8478");
-        if ((int) (time * 2) % 2 == 0) {
-            PixelFont.centered(g, "PRESS JUMP TO START", W / 2, H - 16, 1, "#ffd24a");
+        StringBuilder pad = new StringBuilder("GAMEPAD:");
+        Input.Button[] shown = {Input.Button.JUMP, Input.Button.CLAW, Input.Button.BOMB, Input.Button.ROPE};
+        String[] names = {"JUMP", "CLAW", "BOMB", "ROPE"};
+        for (int i = 0; i < shown.length; i++) {
+            String b = keys.padLabel(shown[i]);
+            if (!b.isEmpty()) {
+                pad.append("  ").append(b).append(' ').append(names[i]);
+            }
         }
+        PixelFont.centered(g, pad.toString(), W / 2, y + 2, 1, "#8a8478");
+
+        // START and CONTROLS, side by side.
+        String[] choices = {"START", "CONTROLS"};
+        for (int i = 0; i < choices.length; i++) {
+            int cx = W / 2 + (i == 0 ? -52 : 52), cy = H - 22;
+            boolean chosen = game.titleChoice == i;
+            String text = chosen ? "> " + choices[i] + " <" : choices[i];
+            PixelFont.centered(g, text, cx, cy, 1, chosen ? ((int) (time * 2) % 2 == 0 ? "#ffd24a" : "#fff0b0") : "#8a8478");
+        }
+        String hint = keys.label(Input.Button.LEFT) + " / " + keys.label(Input.Button.RIGHT) + " TO CHOOSE   "
+                + keys.label(Input.Button.JUMP) + " TO GO";
+        PixelFont.centered(g, hint, W / 2, H - 10, 1, "#5a5448");
     }
 
     private void drawSelect(Game game) {
@@ -733,7 +767,9 @@ final class Renderer {
             stat("JUMP", (int) Math.round((cat.jumpHeight - 28) / 4), 6, px + 10, sy + 20, pw - 20);
             stat("CLAWS", (int) Math.round(cat.claw / 4), 6, px + 10, sy + 30, pw - 20);
         }
-        PixelFont.centered(g, "LEFT / RIGHT TO CHOOSE   JUMP TO DIVE IN", W / 2, H - 14, 1,
+        String hint = keys.label(Input.Button.LEFT) + " / " + keys.label(Input.Button.RIGHT) + " TO CHOOSE   "
+                + keys.label(Input.Button.JUMP) + " TO DIVE IN";
+        PixelFont.centered(g, hint, W / 2, H - 14, 1,
                 (int) (time * 2) % 2 == 0 ? "#f3ede4" : "#c8c0b4");
     }
 

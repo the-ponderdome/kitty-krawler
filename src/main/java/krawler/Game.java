@@ -3,9 +3,12 @@ package krawler;
 import java.util.List;
 import java.util.Random;
 
-/** The screens around the caves: title, cat select, play, stage cleared, death and victory. */
+/** The screens around the caves: title, controls, cat select, play, stage cleared, death and victory. */
 final class Game {
-    enum Screen { TITLE, SELECT, PLAY, CLEARED, DEAD, WON }
+    enum Screen { TITLE, CONTROLS, SELECT, PLAY, CLEARED, DEAD, WON }
+
+    /** The title screen's choices. */
+    static final int START_CHOICE = 0, CONTROLS_CHOICE = 1;
 
     private static final Input IDLE = new Input();
 
@@ -15,6 +18,13 @@ final class Game {
     /** The highlighted cat on the select screen. */
     int choice;
     boolean paused;
+    /** The highlighted choice on the title screen. */
+    int titleChoice;
+    /** Which keys and buttons press what; the page loads and saves them. */
+    Bindings bindings = new Bindings();
+    /** The controls screen, while it is open, and the screen to go back to. */
+    ControlsMenu controls;
+    Screen controlsFrom;
     /** The item picked out on the pause screen, as an index into the run's items. */
     int pick;
     Run run;
@@ -36,10 +46,22 @@ final class Game {
         screenTime += dt;
         switch (screen) {
             case TITLE -> {
-                if (confirm(in) && screenTime > 0.2) {
-                    show(Screen.SELECT);
+                if (in.pressed(Input.Button.LEFT) || in.pressed(Input.Button.RIGHT) || in.pressed(Input.Button.UP)
+                        || in.pressed(Input.Button.DOWN)) {
+                    titleChoice = 1 - titleChoice;
+                    ui(Sfx.SELECT);
+                } else if (confirm(in) && screenTime > 0.2) {
+                    if (titleChoice == CONTROLS_CHOICE) {
+                        openControls();
+                    } else {
+                        show(Screen.SELECT);
+                    }
                     ui(Sfx.SELECT);
                 }
+            }
+            case CONTROLS -> {
+                controls.step(dt);
+                leaveControlsIfClosed();
             }
             case SELECT -> {
                 if (in.pressed(Input.Button.LEFT) || in.pressed(Input.Button.RIGHT)) {
@@ -88,6 +110,10 @@ final class Game {
             if (in.pressed(Input.Button.BACK)) {
                 paused = false;
                 show(Screen.SELECT);
+            } else if (in.pressed(Input.Button.JUMP)) {
+                openControls();
+                ui(Sfx.SELECT);
+                return;
             }
             choose(in);
             return;
@@ -120,6 +146,33 @@ final class Game {
 
     /** Items per row on the pause screen. */
     static final int PAUSE_COLUMNS = 13;
+
+    /** Opens the controls screen over the title or the pause screen. */
+    void openControls() {
+        controlsFrom = screen;
+        controls = new ControlsMenu(bindings);
+        screen = Screen.CONTROLS;
+    }
+
+    /** A key pressed while the controls screen is open; the page sends them here, raw. */
+    void controlsKey(String code, boolean repeat) {
+        controls.key(code, repeat);
+        leaveControlsIfClosed();
+    }
+
+    /** A gamepad button newly pressed while the controls screen is open. */
+    void controlsPad(int button) {
+        controls.pad(button);
+        leaveControlsIfClosed();
+    }
+
+    private void leaveControlsIfClosed() {
+        if (screen == Screen.CONTROLS && controls.closed) {
+            screen = controlsFrom;
+            controls = null;
+            ui(Sfx.SELECT);
+        }
+    }
 
     private static boolean confirm(Input in) {
         return in.pressed(Input.Button.JUMP) || in.pressed(Input.Button.START) || in.pressed(Input.Button.CLAW);
