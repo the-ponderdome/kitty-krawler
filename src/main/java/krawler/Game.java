@@ -3,12 +3,16 @@ package krawler;
 import java.util.List;
 import java.util.Random;
 
-/** The screens around the caves: title, controls, cat select, play, stage cleared, death and victory. */
+/**
+ * The screens around the caves: title, controls, settings, cat select, play, stage cleared, death
+ * and victory.
+ */
 final class Game {
-    enum Screen { TITLE, CONTROLS, SELECT, PLAY, CLEARED, DEAD, WON }
+    enum Screen { TITLE, CONTROLS, SETTINGS, SELECT, PLAY, CLEARED, DEAD, WON }
 
-    /** The title screen's choices. */
-    static final int START_CHOICE = 0, CONTROLS_CHOICE = 1;
+    /** The title screen's choices, left to right. */
+    static final int START_CHOICE = 0, CONTROLS_CHOICE = 1, SETTINGS_CHOICE = 2;
+    static final String[] TITLE_CHOICES = {"START", "CONTROLS", "SETTINGS"};
 
     private static final Input IDLE = new Input();
 
@@ -25,6 +29,11 @@ final class Game {
     /** The controls screen, while it is open, and the screen to go back to. */
     ControlsMenu controls;
     Screen controlsFrom;
+    /** Brightness, quality and the like; the page loads and saves them. */
+    Settings settings = new Settings();
+    /** The settings screen, while it is open, and the screen to go back to. */
+    SettingsMenu settingsMenu;
+    Screen settingsFrom;
     /** The item picked out on the pause screen, as an index into the run's items. */
     int pick;
     Run run;
@@ -46,13 +55,16 @@ final class Game {
         screenTime += dt;
         switch (screen) {
             case TITLE -> {
-                if (in.pressed(Input.Button.LEFT) || in.pressed(Input.Button.RIGHT) || in.pressed(Input.Button.UP)
-                        || in.pressed(Input.Button.DOWN)) {
-                    titleChoice = 1 - titleChoice;
+                int move = (in.pressed(Input.Button.RIGHT) || in.pressed(Input.Button.DOWN) ? 1 : 0)
+                        - (in.pressed(Input.Button.LEFT) || in.pressed(Input.Button.UP) ? 1 : 0);
+                if (move != 0) {
+                    titleChoice = Math.floorMod(titleChoice + move, TITLE_CHOICES.length);
                     ui(Sfx.SELECT);
                 } else if (confirm(in) && screenTime > 0.2) {
                     if (titleChoice == CONTROLS_CHOICE) {
                         openControls();
+                    } else if (titleChoice == SETTINGS_CHOICE) {
+                        openSettings();
                     } else {
                         show(Screen.SELECT);
                     }
@@ -62,6 +74,15 @@ final class Game {
             case CONTROLS -> {
                 controls.step(dt);
                 leaveControlsIfClosed();
+            }
+            case SETTINGS -> {
+                if (settingsMenu.step(in)) {
+                    ui(Sfx.SELECT);
+                }
+                if (settingsMenu.closed) {
+                    screen = settingsFrom;
+                    settingsMenu = null;
+                }
             }
             case SELECT -> {
                 if (in.pressed(Input.Button.LEFT) || in.pressed(Input.Button.RIGHT)) {
@@ -114,6 +135,10 @@ final class Game {
                 openControls();
                 ui(Sfx.SELECT);
                 return;
+            } else if (in.pressed(Input.Button.CLAW)) {
+                openSettings();
+                ui(Sfx.SELECT);
+                return;
             }
             choose(in);
             return;
@@ -152,6 +177,13 @@ final class Game {
         controlsFrom = screen;
         controls = new ControlsMenu(bindings);
         screen = Screen.CONTROLS;
+    }
+
+    /** Opens the settings screen over the title or the pause screen. */
+    void openSettings() {
+        settingsFrom = screen;
+        settingsMenu = new SettingsMenu(settings);
+        screen = Screen.SETTINGS;
     }
 
     /** A key pressed while the controls screen is open; the page sends them here, raw. */

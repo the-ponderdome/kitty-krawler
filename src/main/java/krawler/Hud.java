@@ -23,9 +23,16 @@ final class Hud {
     private final HTMLCanvasElement[] icons = new HTMLCanvasElement[Item.values().length];
     /** Where each item sits in the HUD this frame, for hovering: x, y, item ordinal. */
     private final List<int[]> slots = new ArrayList<>();
+    /** The items row, painted when the items change: for which run, and its kinds and total then. */
+    private HTMLCanvasElement strip;
+    private Run stripRun;
+    private int stripKinds, stripTotal;
     /** The mouse over the canvas, in game pixels, or negative when away. */
     int mouseX = -1, mouseY = -1;
     private double time;
+    /** A note from the game itself, like switching to fast quality, and how long it stays. */
+    private String notice;
+    private double noticeTime;
 
     Hud(CanvasRenderingContext2D g, HTMLCanvasElement[] faces, HTMLCanvasElement yarn, HTMLCanvasElement rope,
             HTMLCanvasElement coin, HTMLCanvasElement skull) {
@@ -50,12 +57,38 @@ final class Hud {
     /** Moves the HUD's own clock on, for blinking. */
     void tick(double dt) {
         time += dt;
+        noticeTime -= dt;
+    }
+
+    /** Shows a note from the game for a few seconds, over every screen. */
+    void notice(String text) {
+        notice = text;
+        noticeTime = 6;
+    }
+
+    void drawNotice() {
+        if (notice == null || noticeTime <= 0) {
+            return;
+        }
+        g.setGlobalAlpha(Math.min(1, noticeTime));
+        int w = PixelFont.width(notice, 1) + 12;
+        panel(W / 2 - w / 2, H - 38, w, 13, 0x8a7a3a);
+        PixelFont.centered(g, notice, W / 2, H - 35, 1, "#ffd24a");
+        g.setGlobalAlpha(1);
+    }
+
+    /** The frame rate, small, in the bottom left corner. */
+    void drawFps(int fps) {
+        String text = fps + " FPS";
+        g.setGlobalAlpha(0.7);
+        rect(g, 0x0b0a10, 1, H - 11, PixelFont.width(text, 1) + 5, 11);
+        g.setGlobalAlpha(1);
+        PixelFont.shadowed(g, text, 3, H - 9, 1, fps >= 55 ? "#8fdc5a" : fps >= 40 ? "#ffd24a" : "#ff6a6a");
     }
 
     /** The HUD during play; between stages only the bar and items, as the run has moved on. */
     void drawPlay(World world, boolean playing) {
         Run run = world.run;
-        slots.clear();
         topBar(run);
         int bottom = items(run.collected, run, 3, 20, W - 140);
         if (!playing) {
@@ -134,23 +167,47 @@ final class Hud {
         }
     }
 
-    /** The items held, with how many of each; returns the y below the last row. */
+    /**
+     * The items held, with how many of each; returns the y below the last row. The row is painted
+     * into a canvas of its own whenever the items change, and copied whole every frame between.
+     */
     private int items(List<Item> items, Run run, int x0, int y0, int width) {
         int perRow = Math.max(1, width / SLOT);
-        for (int i = 0; i < items.size(); i++) {
-            Item item = items.get(i);
-            int x = x0 + (i % perRow) * SLOT, y = y0 + (i / perRow) * SLOT;
-            slot(item, run.count(item), x, y);
-            slots.add(new int[] {x, y, item.ordinal()});
+        int total = run.itemTotal();
+        if (run != stripRun || items.size() != stripKinds || total != stripTotal) {
+            stripRun = run;
+            stripKinds = items.size();
+            stripTotal = total;
+            slots.clear();
+            strip = null;
+            if (!items.isEmpty()) {
+                int rows = (items.size() - 1) / perRow + 1;
+                strip = Painter.canvas(Math.min(items.size(), perRow) * SLOT + 2, rows * SLOT + 2);
+                CanvasRenderingContext2D c = Painter.context(strip);
+                for (int i = 0; i < items.size(); i++) {
+                    Item item = items.get(i);
+                    int x = (i % perRow) * SLOT, y = (i / perRow) * SLOT;
+                    slot(c, item, run.count(item), x + 1, y + 1);
+                    slots.add(new int[] {x0 + x, y0 + y, item.ordinal()});
+                }
+            }
+        }
+        if (strip != null) {
+            g.drawImage(strip, x0 - 1, y0 - 1);
         }
         return items.isEmpty() ? y0 : y0 + ((items.size() - 1) / perRow + 1) * SLOT;
     }
 
     /** One item icon on a dark tile edged in its tier's color, with its count. */
     void slot(Item item, int count, int x, int y) {
-        g.setGlobalAlpha(0.75);
+        slot(g, item, count, x, y);
+    }
+
+    private void slot(CanvasRenderingContext2D g, Item item, int count, int x, int y) {
+        double alpha = g.getGlobalAlpha();
+        g.setGlobalAlpha(alpha * 0.75);
         rect(g, 0x0b0a10, x - 1, y - 1, ICON + 2, ICON + 2);
-        g.setGlobalAlpha(1);
+        g.setGlobalAlpha(alpha);
         rect(g, item.tier.color, x - 1, y + ICON, ICON + 2, 1);
         g.drawImage(icon(item), x, y);
         if (count > 1) {
@@ -302,7 +359,7 @@ final class Hud {
         }
         hints(new String[][] {
             {keys.label(Input.Button.START), "PLAY"}, {keys.label(Input.Button.JUMP), "CONTROLS"},
-            {keys.label(Input.Button.RESTART), "NEW RUN"}, {keys.label(Input.Button.BACK), "CAT"},
+            {keys.label(Input.Button.CLAW), "SETTINGS"}, {keys.label(Input.Button.RESTART), "NEW RUN"}, {keys.label(Input.Button.BACK), "CAT"},
             {keys.label(Input.Button.MUTE), "SOUND"},
         }, py + ph - 14, pw - 16);
     }
@@ -407,6 +464,51 @@ final class Hud {
         PixelFont.centered(g, again, W / 2, py + ph - 20, 1, (int) (time * 2) % 2 == 0 ? "#f3ede4" : "#c8c0b4");
         PixelFont.centered(g, keys.label(Input.Button.BACK) + ": CHANGE CAT", W / 2, py + ph - 10, 1, "#8a8478");
         g.setGlobalAlpha(1);
+    }
+
+    // ---------------------------------------------------------------- settings
+
+    /**
+     * The settings screen: each setting with its value, and DONE. Over the paused cave it sits to
+     * the left, so the cat and its light show beside it as the brightness changes.
+     */
+    void drawSettings(SettingsMenu menu, Bindings keys, boolean overPlay) {
+        Settings settings = menu.settings;
+        int pw = 196, ph = 120, px = overPlay ? 6 : W / 2 - pw / 2, py = overPlay ? 26 : 40;
+        panel(px, py, pw, ph, 0x5a4a3a);
+        PixelFont.centered(g, "SETTINGS", px + pw / 2, py + 6, 2, "#ffd24a");
+        int y = py + 28;
+        boolean blink = (int) (time * 4) % 2 == 0;
+        for (int r = 0; r < SettingsMenu.ROWS.length; r++) {
+            boolean here = menu.row == r;
+            int rowY = y + r * 13;
+            if (here) {
+                rect(g, 0x3a3020, px + 4, rowY - 2, pw - 8, 11);
+                outline(px + 4, rowY - 2, pw - 8, 11, blink ? 0xffd24a : 0xfff0b0);
+            }
+            String color = here ? "#ffffff" : "#c8c0b4";
+            if (r == SettingsMenu.DONE) {
+                PixelFont.centered(g, SettingsMenu.ROWS[r], px + pw / 2, rowY, 1, color);
+                continue;
+            }
+            PixelFont.shadowed(g, SettingsMenu.ROWS[r], px + 9, rowY, 1, here ? "#ffd24a" : "#c8c0b4");
+            String value = menu.value(r);
+            int right = px + pw - 10;
+            if (here) {
+                value = "< " + value + " >";
+            }
+            PixelFont.shadowed(g, value, right - PixelFont.width(value, 1), rowY, 1, color);
+            if (r == SettingsMenu.BRIGHTNESS) {
+                // The steps, as a little bar between the name and the value.
+                int bx = px + 76;
+                for (int i = 0; i < Settings.BRIGHTNESS_STEPS; i++) {
+                    rect(g, i <= settings.brightness ? 0xffd24a : 0x3a3440, bx + i * 5, rowY + 1, 4, 5);
+                }
+            }
+        }
+        PixelFont.centered(g, menu.help(), px + pw / 2, py + ph - 24, 1, "#8a8478");
+        String hint = keys.label(Input.Button.JUMP) + ": NEXT   " + keys.label(Input.Button.START) + ": DONE";
+        PixelFont.centered(g, hint, px + pw / 2, py + ph - 12, 1, "#5a5448");
     }
 
     // ---------------------------------------------------------------- controls

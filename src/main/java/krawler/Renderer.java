@@ -12,6 +12,10 @@ final class Renderer {
     private static final int T = Tile.SIZE;
     /** The light map is drawn at half size and scaled up, so it falls off in chunky steps. */
     private static final int LIGHT_SCALE = 2;
+    /** The light stamp's radius, in light map pixels. */
+    private static final int STAMP = 64;
+    /** How bright the cave wall behind is, against the tiles in front. */
+    private static final double BACK_LIGHT = 0.55;
 
     // Cat poses, in the order the frames are painted.
     private static final int STAND = 0, WALK_A = 1, WALK_B = 2, JUMP = 3, CROUCH = 4, CLIMB = 5, HANG = 6, LIE = 7;
@@ -21,8 +25,14 @@ final class Renderer {
     };
 
     private final CanvasRenderingContext2D g;
-    private final HTMLCanvasElement light;
-    private final CanvasRenderingContext2D lg;
+    /** The light maps, normal and fast, and the one in use this frame. */
+    private final HTMLCanvasElement light, lightFast;
+    private final CanvasRenderingContext2D lightG, lightFastG;
+    private CanvasRenderingContext2D lg;
+    private int lightScale = LIGHT_SCALE;
+    private final HTMLCanvasElement lightStamp = lightStamp();
+    private double darkAlpha = -1;
+    private String darkStyle;
     /** [cat][pose] -> right, left, white right, white left. */
     private final HTMLCanvasElement[][][] cats = new HTMLCanvasElement[2][CAT_POSES.length][];
     private final HTMLCanvasElement[] mouseA, mouseB, snakeA, snakeB, batA, batB, batSleep, spiderA, spiderB,
@@ -40,12 +50,17 @@ final class Renderer {
     private double time;
     /** The bindings, for the keys named in hints. */
     private Bindings keys;
+    private Settings settings = new Settings();
 
     Renderer(CanvasRenderingContext2D g) {
         this.g = g;
         Painter.keepPixelsSharp(g);
         light = Painter.canvas(W / LIGHT_SCALE, H / LIGHT_SCALE);
-        lg = Painter.context(light);
+        lightFast = Painter.canvas(W / LIGHT_SCALE / 2, H / LIGHT_SCALE / 2);
+        // Smooth, so the light stamp keeps its soft ring edges at every size.
+        lightG = (CanvasRenderingContext2D) light.getContext("2d");
+        lightFastG = (CanvasRenderingContext2D) lightFast.getContext("2d");
+        lg = lightG;
         for (CatType cat : CatType.values()) {
             for (int pose = 0; pose < CAT_POSES.length; pose++) {
                 cats[cat.ordinal()][pose] = Painter.sprite(CAT_POSES[pose], (c, x, y) -> Coat.color(cat, c, x, y));
@@ -106,20 +121,23 @@ final class Renderer {
 
     // ---------------------------------------------------------------- frames
 
+    /** Frames drawn per second lately, for the counter, or negative when not known yet. */
+    double fps = -1;
+
     void draw(Game game, double dt) {
         time += dt;
         hud.tick(dt);
         keys = game.bindings;
+        settings = game.settings;
         switch (game.screen) {
             case TITLE -> drawTitle(game);
             case CONTROLS -> {
-                if (game.controlsFrom == Game.Screen.PLAY) {
-                    drawWorld(game.world, 0);
-                    hud.drawPlay(game.world, true);
-                } else {
-                    cave();
-                }
+                behind(game, game.controlsFrom);
                 hud.drawControls(game.controls);
+            }
+            case SETTINGS -> {
+                behind(game, game.settingsFrom);
+                hud.drawSettings(game.settingsMenu, game.bindings, game.settingsFrom == Game.Screen.PLAY);
             }
             case SELECT -> drawSelect(game);
             case PLAY -> {
@@ -143,6 +161,20 @@ final class Renderer {
                 hud.drawSummary(game, true);
             }
         }
+        hud.drawNotice();
+        if (settings.showFps && fps >= 0) {
+            hud.drawFps((int) Math.round(fps));
+        }
+    }
+
+    /** What a menu opened over shows behind it: the paused cave, or the title's drifting cave. */
+    private void behind(Game game, Game.Screen from) {
+        if (from == Game.Screen.PLAY) {
+            drawWorld(game.world, 0);
+            hud.drawPlay(game.world, true);
+        } else {
+            cave();
+        }
     }
 
     // ---------------------------------------------------------------- the cave
@@ -150,17 +182,18 @@ final class Renderer {
     private void drawWorld(World world, double dt) {
         Level level = world.level;
         if (terrain == null || terrain.level != level) {
-            terrain = new Terrain(level);
+            terrain = new Terrain(level, BACK_LIGHT);
         }
         terrain.refresh();
         moveCamera(world, dt);
         double shakeX = (Math.random() - 0.5) * 2 * world.shake, shakeY = (Math.random() - 0.5) * 2 * world.shake;
         int cx = (int) Math.round(camX + shakeX), cy = (int) Math.round(camY + shakeY);
 
-        rect(g, 0x000000, 0, 0, W, H);
-        g.setGlobalAlpha(0.55);
+        if (cx < 0 || cy < 0 || cx + W > terrain.back.getWidth() || cy + H > terrain.back.getHeight()) {
+            // Shaken past the edge of the level: black where there is no cave.
+            rect(g, 0x000000, 0, 0, W, H);
+        }
         blit(terrain.back, cx, cy);
-        g.setGlobalAlpha(1);
         for (int[] t : terrain.torches) {
             drawTorch(t[0] - cx, t[1] - cy);
         }
@@ -174,10 +207,16 @@ final class Renderer {
             drawEntity(world, e, cx, cy);
         }
         drawCat(world.player, world.run.cat, cx, cy);
+        // Fast quality draws every other speck: half the work, much the same look.
+        boolean fast = settings.fast;
         for (Particle p : world.particles) {
+            double x = p.x - cx, y = p.y - cy;
+            if (fast && !p.everyOther || x < -4 || y < -4 || x > W || y > H) {
+                continue;
+            }
             double fade = p.life / p.maxLife;
             g.setGlobalAlpha(Math.min(1, fade * 2));
-            rect(g, p.color, Math.round(p.x - cx), Math.round(p.y - cy), p.size, p.size);
+            rect(g, p.color, Math.round(x), Math.round(y), p.size, p.size);
         }
         g.setGlobalAlpha(1);
         drawLight(world, cx, cy);
@@ -301,11 +340,14 @@ final class Renderer {
             double a = i * Math.PI * 2 / dots;
             rect(g, color, Math.round(fx + Math.cos(a) * Objective.RADIUS), Math.round(fy + Math.sin(a) * Objective.RADIUS), 2, 2);
         }
-        g.setGlobalAlpha(0.06);
-        g.setFillStyle(css(color));
-        g.beginPath();
-        g.arc(fx, fy, Objective.RADIUS, 0, Math.PI * 2);
-        g.fill();
+        if (!settings.fast) {
+            // A faint wash over the whole ring: a big soft-edged shape to fill every frame.
+            g.setGlobalAlpha(0.06);
+            g.setFillStyle(css(color));
+            g.beginPath();
+            g.arc(fx, fy, Objective.RADIUS, 0, Math.PI * 2);
+            g.fill();
+        }
         g.setGlobalAlpha(1);
     }
 
@@ -615,16 +657,26 @@ final class Renderer {
 
     // ---------------------------------------------------------------- light
 
+    /**
+     * Darkness over the cave, with light around the cat, the doorway, the flap, torches, bombs,
+     * gems, items and bosses. Drawn on a small light map scaled up, so it falls off in chunky
+     * steps; fast quality uses one half the size again.
+     */
     private void drawLight(World world, int cx, int cy) {
-        double darkness = world.level.theme.darkness;
-        lg.setGlobalCompositeOperation("source-over");
-        lg.clearRect(0, 0, W, H);
-        lg.setFillStyle("rgba(3,2,8," + darkness + ")");
+        double darkness = world.level.theme.darkness * settings.darkness();
+        if (darkness <= 0) {
+            return;
+        }
+        boolean fast = settings.fast;
+        lg = fast ? lightFastG : lightG;
+        lightScale = fast ? LIGHT_SCALE * 2 : LIGHT_SCALE;
+        lg.setGlobalCompositeOperation("copy");
+        lg.setFillStyle(darkness(darkness));
         lg.fillRect(0, 0, W, H);
         lg.setGlobalCompositeOperation("destination-out");
         Player p = world.player;
         double flicker = Math.sin(time * 9) * 2 + Math.sin(time * 23) * 1;
-        lightAt(p.centerX() - cx, p.centerY() - cy, 112 + flicker);
+        lightAt(p.centerX() - cx, p.centerY() - cy, (112 + flicker) * settings.lightSize());
         Level level = world.level;
         lightAt(level.entryX * T + 8 - cx, level.entryY * T - cy, 46 + flicker);
         if (world.flap != null) {
@@ -649,21 +701,42 @@ final class Renderer {
             lightAt(f[0] - cx, f[1] - cy, f[2] * (0.4 + f[3] / f[4]));
         }
         lg.setGlobalCompositeOperation("source-over");
-        g.drawImage(light, 0, 0, W, H);
+        g.drawImage(fast ? lightFast : light, 0, 0, W, H);
     }
 
-    /** Clears darkness in rings that get clearer toward the middle. */
+    /** The darkness's fill style, kept so frames don't build the same string again. */
+    private String darkness(double alpha) {
+        if (alpha != darkAlpha) {
+            darkAlpha = alpha;
+            darkStyle = "rgba(3,2,8," + alpha + ")";
+        }
+        return darkStyle;
+    }
+
+    /** Clears darkness in rings that get clearer toward the middle: the stamp, scaled to the radius. */
     private void lightAt(double x, double y, double radius) {
         if (x < -radius || y < -radius || x > W + radius || y > H + radius) {
             return;
         }
-        double lx = x / LIGHT_SCALE, ly = y / LIGHT_SCALE, r = radius / LIGHT_SCALE;
-        lg.setFillStyle("rgba(0,0,0,0.24)");
+        double lx = x / lightScale, ly = y / lightScale, r = radius / lightScale;
+        lg.drawImage(lightStamp, lx - r, ly - r, r * 2, r * 2);
+    }
+
+    /**
+     * One light, painted once: six discs of 24% black, each smaller than the last, so the middle
+     * is darkest. Drawn "destination-out" it clears the darkness the same way six rings drawn
+     * one by one used to, at a sixth of the work.
+     */
+    private static HTMLCanvasElement lightStamp() {
+        HTMLCanvasElement stamp = Painter.canvas(STAMP * 2, STAMP * 2);
+        CanvasRenderingContext2D s = (CanvasRenderingContext2D) stamp.getContext("2d");
+        s.setFillStyle("rgba(0,0,0,0.24)");
         for (int ring = 0; ring < 6; ring++) {
-            lg.beginPath();
-            lg.arc(lx, ly, r * (1 - ring * 0.14), 0, Math.PI * 2);
-            lg.fill();
+            s.beginPath();
+            s.arc(STAMP, STAMP, STAMP * (1 - ring * 0.14), 0, Math.PI * 2);
+            s.fill();
         }
+        return stamp;
     }
 
     // ---------------------------------------------------------------- title and cat select
@@ -671,7 +744,7 @@ final class Renderer {
     /** A real cave drifting past behind the title. */
     private void cave() {
         if (titleCave == null) {
-            titleCave = new Terrain(LevelGen.generate(2024, 0));
+            titleCave = new Terrain(LevelGen.generate(2024, 0), 1);
         }
         int span = titleCave.tiles.getWidth() - W;
         int cx = (int) (span / 2 + Math.sin(time * 0.05) * span / 2);
@@ -727,10 +800,10 @@ final class Renderer {
         }
         PixelFont.centered(g, pad.toString(), W / 2, y + 2, 1, "#8a8478");
 
-        // START and CONTROLS, side by side.
-        String[] choices = {"START", "CONTROLS"};
+        // START, CONTROLS and SETTINGS, side by side.
+        String[] choices = Game.TITLE_CHOICES;
         for (int i = 0; i < choices.length; i++) {
-            int cx = W / 2 + (i == 0 ? -52 : 52), cy = H - 22;
+            int cx = W / 2 + (i - 1) * 96, cy = H - 22;
             boolean chosen = game.titleChoice == i;
             String text = chosen ? "> " + choices[i] + " <" : choices[i];
             PixelFont.centered(g, text, cx, cy, 1, chosen ? ((int) (time * 2) % 2 == 0 ? "#ffd24a" : "#fff0b0") : "#8a8478");

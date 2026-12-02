@@ -7,6 +7,9 @@ final class Particle {
     int color;
     int size;
     double gravity;
+    /** Every other speck made; fast quality draws only these. Never changes, so nothing flickers. */
+    final boolean everyOther = (made++ & 1) == 0;
+    private static int made;
 
     Particle(double x, double y, double vx, double vy, double life, int color, int size, double gravity) {
         this.x = x;

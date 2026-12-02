@@ -11,26 +11,28 @@ import org.teavm.jso.dom.html.HTMLCanvasElement;
 import org.teavm.jso.dom.html.HTMLDocument;
 import org.teavm.jso.dom.html.HTMLElement;
 
-/** Browser entry point: keyboard and gamepad, scaling, sound and the fixed-step game loop. */
+/** Browser entry point: keyboard and gamepad, scaling, sound, saving and the fixed-step game loop. */
 public final class Main {
-    private static final double STEP = 1.0 / 60;
+    private static final double STEP = FrameClock.STEP;
 
     private static final Game game = new Game(new Random());
     private static final Input input = new Input();
     private static final Audio audio = new Audio();
-    /** Where the bindings are kept in the browser. */
-    private static final String SETTINGS = "kitty-krawler.controls";
+    /** Where the bindings and the settings are kept in the browser. */
+    private static final String CONTROLS = "kitty-krawler.controls", SETTINGS = "kitty-krawler.settings";
     /** Keys held now, by KeyboardEvent code. */
     private static final java.util.Set<String> heldKeys = new java.util.HashSet<>();
     /** The gamepad buttons held last frame, and those to ignore until they are let go. */
     private static int lastPad, padIgnored;
-    private static int savedVersion;
+    private static int savedVersion, savedSettings;
+    private static final FrameClock clock = new FrameClock();
+    /** Seconds since the last frame drawn. */
+    private static double sinceDraw;
     private static final java.util.List<Sfx> sounds = new java.util.ArrayList<>();
     private static HTMLCanvasElement canvas;
     private static Renderer renderer;
     private static Bot bot;
     private static double lastFrame = -1;
-    private static double accumulator;
     private static int frames;
 
     public static void main(String[] args) {
@@ -38,7 +40,7 @@ public final class Main {
         canvas = (HTMLCanvasElement) document.getElementById("game");
         canvas.setWidth(Renderer.W);
         canvas.setHeight(Renderer.H);
-        renderer = new Renderer((CanvasRenderingContext2D) canvas.getContext("2d"));
+        renderer = new Renderer(opaqueContext(canvas));
         String seed = param("seed");
         if (seed != null) {
             game.requestedSeed = Run.parseSeed(seed);
@@ -63,8 +65,10 @@ public final class Main {
         if (botCat != null) {
             bot = new Bot(botCat.equalsIgnoreCase("claude") ? CatType.CLAUDE : CatType.PUMA);
         }
-        game.bindings = Bindings.parse(loadSetting(SETTINGS));
+        game.bindings = Bindings.parse(loadSetting(CONTROLS));
         savedVersion = game.bindings.version;
+        game.settings = Settings.parse(loadSetting(SETTINGS));
+        savedSettings = game.settings.version;
         resize();
 
         Window window = Window.current();
@@ -88,6 +92,13 @@ public final class Main {
         }
         Window.requestAnimationFrame(Main::frame);
     }
+
+    /**
+     * The canvas's drawing context, opaque: every frame paints all of it, so the browser need not
+     * blend it with the page behind.
+     */
+    @JSBody(params = "c", script = "return c.getContext('2d', {alpha: false});")
+    private static native CanvasRenderingContext2D opaqueContext(HTMLCanvasElement c);
 
     /** A value from the page address, like ?seed=ABC123, or null. */
     @JSBody(params = "name", script = "var v = new URLSearchParams(window.location.search).get(name);"
@@ -202,7 +213,7 @@ public final class Main {
      */
     private static void afterControls() {
         if (bindings().version != savedVersion) {
-            saveSetting(SETTINGS, bindings().serialize());
+            saveSetting(CONTROLS, bindings().serialize());
             savedVersion = bindings().version;
         }
         if (game.screen != Game.Screen.CONTROLS) {
@@ -225,9 +236,9 @@ public final class Main {
     }
 
     private static void frame(double timestamp) {
-        double elapsed = lastFrame < 0 ? 0 : Math.min((timestamp - lastFrame) / 1000, 0.1);
+        boolean first = lastFrame < 0;
+        double elapsed = first ? 0 : Math.max(0, (timestamp - lastFrame) / 1000);
         lastFrame = timestamp;
-        accumulator += elapsed;
         int raw = gamepad();
         int fresh = raw & ~lastPad;
         lastPad = raw;
@@ -255,18 +266,34 @@ public final class Main {
                 }
             }
         }
-        while (accumulator >= STEP) {
+        int steps = clock.steps(elapsed);
+        for (int i = 0; i < steps; i++) {
             Input in = bot != null ? bot.step(game, STEP) : input;
             game.step(in, STEP);
             in.endStep();
-            accumulator -= STEP;
         }
         game.drainSounds(sounds);
         for (Sfx s : sounds) {
             audio.play(s);
         }
         sounds.clear();
-        renderer.draw(game, elapsed);
+        // Nothing has moved without a step, so a screen faster than 60 frames a second draws
+        // only the frames that differ.
+        sinceDraw += elapsed;
+        boolean draw = steps > 0 || first;
+        if (draw) {
+            renderer.fps = clock.fps;
+            renderer.draw(game, Math.min(sinceDraw, 0.1));
+            sinceDraw = 0;
+        }
+        clock.frame(elapsed, draw, game.screen == Game.Screen.PLAY && !game.paused && bot == null);
+        if (clock.fallingBehind() && game.settings.fallBehind()) {
+            renderer.hud.notice("RUNNING SLOW, SO QUALITY IS NOW FAST (SEE SETTINGS)");
+        }
+        if (game.settings.version != savedSettings) {
+            saveSetting(SETTINGS, game.settings.serialize());
+            savedSettings = game.settings.version;
+        }
         if (++frames % 10 == 0) {
             publish(state());
         }
@@ -274,7 +301,10 @@ public final class Main {
     }
 
     private static String state() {
-        StringBuilder s = new StringBuilder("{\"screen\":\"").append(game.screen.name()).append('"');
+        StringBuilder s = new StringBuilder("{\"screen\":\"").append(game.screen.name()).append('"')
+                .append(",\"fps\":").append((int) Math.round(clock.fps))
+                .append(",\"fast\":").append(game.settings.fast)
+                .append(",\"brightness\":").append(game.settings.brightness);
         if (game.run != null) {
             Run run = game.run;
             s.append(",\"cat\":\"").append(run.cat.name).append('"')

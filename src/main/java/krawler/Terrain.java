@@ -22,13 +22,22 @@ final class Terrain {
     /** Torch positions in pixels: x, y of the flame. */
     final List<int[]> torches = new ArrayList<>();
 
-    Terrain(Level level) {
+    /**
+     * Paints a level. The wall behind is shown at {@code backLight} of its full brightness: in the
+     * caves it is darkened here, once, so frames can copy it without blending.
+     */
+    Terrain(Level level, double backLight) {
         this.level = level;
         tiles = Painter.canvas(level.w * T, level.h * T);
         back = Painter.canvas(level.w * T, level.h * T);
         g = Painter.context(tiles);
         bg = Painter.context(back);
         paintBack();
+        if (backLight < 1) {
+            bg.setGlobalAlpha(1 - backLight);
+            rect(bg, 0x000000, 0, 0, level.w * T, level.h * T);
+            bg.setGlobalAlpha(1);
+        }
         for (int y = 0; y < level.h; y++) {
             for (int x = 0; x < level.w; x++) {
                 paintTile(x, y);
