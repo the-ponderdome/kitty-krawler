@@ -76,6 +76,14 @@ final class Bot {
             return;
         }
         int cx = Level.cell(p.centerX()), cy = Level.cell(p.bottom() - 1);
+        if (p.onGround && !Reach.supported(level, cx, cy)) {
+            // Standing on the very edge of a block: count as being on the block.
+            for (int col = Level.cell(p.x + 0.01); col <= Level.cell(p.x + p.w - 0.01); col++) {
+                if (col != cx && Reach.supported(level, col, cy)) {
+                    cx = col;
+                }
+            }
+        }
         int cell = cx + cy * level.w;
         if (cell != lastCell) {
             lastCell = cell;
@@ -83,6 +91,12 @@ final class Bot {
             ropeTried = false;
         } else {
             stuck += dt;
+        }
+        if (!p.onGround && p.state == Player.State.NORMAL && aimCol >= 0) {
+            // Mid-jump: carry it through to the planned landing before planning again.
+            boolean rising = aimRow >= 0 && p.bottom() > (aimRow + 1) * Tile.SIZE + 1;
+            steer(p, rising ? takeoffCol : aimCol);
+            return;
         }
         replan -= dt;
         int index = indexOf(cell);
@@ -121,7 +135,8 @@ final class Bot {
         if (!p.onGround) {
             // In the air: rise straight up until the feet clear the landing, then steer to it.
             boolean rising = aimRow >= 0 && p.bottom() > (aimRow + 1) * Tile.SIZE + 1;
-            steer(p, rising ? takeoffCol : aimCol >= 0 ? aimCol : nx);
+            int target = rising ? takeoffCol : aimCol >= 0 ? aimCol : nx;
+            steer(p, target);
             if (level.climbable(cx, Level.cell(p.centerY())) && ny <= cy && nx == cx) {
                 hold(UP, true);
             }
@@ -134,7 +149,9 @@ final class Bot {
         int dx = nx - cx, dy = ny - cy;
         int dir = Integer.signum(dx);
         if (dy == 0 && Math.abs(dx) == 1) {
-            hold(dir < 0 ? LEFT : RIGHT, true);
+            // Step off ledges slowly, so the drop lands where the path expects.
+            boolean drop = !Reach.supported(level, nx, ny);
+            hold(dir < 0 ? LEFT : RIGHT, !drop || Math.abs(p.vx) < 30);
         } else if (dy == 0 && Math.abs(dx) > 1) {
             hold(dir < 0 ? LEFT : RIGHT, true);
             double edge = dir > 0 ? (cx + 1) * Tile.SIZE - (p.x + p.w) : p.x - cx * Tile.SIZE;

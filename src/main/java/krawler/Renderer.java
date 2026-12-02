@@ -3,7 +3,6 @@ package krawler;
 import static krawler.Painter.css;
 import static krawler.Painter.rect;
 
-import org.teavm.jso.canvas.CanvasImageSource;
 import org.teavm.jso.canvas.CanvasRenderingContext2D;
 import org.teavm.jso.dom.html.HTMLCanvasElement;
 
@@ -124,7 +123,9 @@ final class Renderer {
         int cx = (int) Math.round(camX + shakeX), cy = (int) Math.round(camY + shakeY);
 
         rect(g, 0x000000, 0, 0, W, H);
+        g.setGlobalAlpha(0.55);
         blit(terrain.back, cx, cy);
+        g.setGlobalAlpha(1);
         for (int[] t : terrain.torches) {
             drawTorch(t[0] - cx, t[1] - cy);
         }
@@ -149,7 +150,7 @@ final class Renderer {
         }
         g.setGlobalAlpha(1);
         if (world.player.flash > 0 && !world.player.dead()) {
-            g.setGlobalAlpha(world.player.flash * 0.6);
+            g.setGlobalAlpha(world.player.flash * 0.4);
             rect(g, 0xc0102a, 0, 0, W, H);
             g.setGlobalAlpha(1);
         }
@@ -359,7 +360,7 @@ final class Renderer {
         lg.setGlobalCompositeOperation("destination-out");
         Player p = world.player;
         double flicker = Math.sin(time * 9) * 2 + Math.sin(time * 23) * 1;
-        lightAt(p.centerX() - cx, p.centerY() - cy, 92 + flicker);
+        lightAt(p.centerX() - cx, p.centerY() - cy, 112 + flicker);
         Level level = world.level;
         lightAt(level.entryX * T + 8 - cx, level.entryY * T - cy, 46 + flicker);
         lightAt(level.exitX * T + 8 - cx, level.exitY * T - cy, 56 + flicker);
@@ -386,10 +387,10 @@ final class Renderer {
             return;
         }
         double lx = x / LIGHT_SCALE, ly = y / LIGHT_SCALE, r = radius / LIGHT_SCALE;
-        lg.setFillStyle("rgba(0,0,0,0.3)");
-        for (int ring = 0; ring < 4; ring++) {
+        lg.setFillStyle("rgba(0,0,0,0.24)");
+        for (int ring = 0; ring < 6; ring++) {
             lg.beginPath();
-            lg.arc(lx, ly, r * (1 - ring * 0.2), 0, Math.PI * 2);
+            lg.arc(lx, ly, r * (1 - ring * 0.14), 0, Math.PI * 2);
             lg.fill();
         }
     }
@@ -441,11 +442,15 @@ final class Renderer {
     }
 
     private void drawPause() {
-        panel(W / 2 - 90, 60, 180, 84);
+        panel(W / 2 - 90, 56, 180, 96);
         PixelFont.centered(g, "PAUSED", W / 2, 70, 2, "#ffd24a");
-        PixelFont.centered(g, "ESC / ENTER   KEEP GOING", W / 2, 96, 1, "#f3ede4");
-        PixelFont.centered(g, "R             NEW RUN", W / 2, 108, 1, "#f3ede4");
-        PixelFont.centered(g, "T             CHANGE CAT", W / 2, 120, 1, "#f3ede4");
+        String[][] rows = {{"ESC", "KEEP GOING"}, {"R", "NEW RUN"}, {"T", "CHANGE CAT"}, {"M", "SOUND ON / OFF"}};
+        int y = 94;
+        for (String[] row : rows) {
+            PixelFont.shadowed(g, row[0], W / 2 - 70, y, 1, "#ffd24a");
+            PixelFont.shadowed(g, row[1], W / 2 - 30, y, 1, "#f3ede4");
+            y += 11;
+        }
     }
 
     private void drawCleared(Game game) {
@@ -470,7 +475,7 @@ final class Renderer {
         g.setGlobalAlpha(appear);
         panel(W / 2 - 110, 36, 220, 140);
         g.drawImage(skull[0], W / 2 - 4, 44);
-        PixelFont.centered(g, run.cat.name + " IS OUT OF LIVES", W / 2, 56, 1, "#ff8a8a");
+        PixelFont.centered(g, run.cat.name + "'S RUN IS OVER", W / 2, 56, 1, "#ff8a8a");
         PixelFont.centered(g, "KILLED BY " + run.cause, W / 2, 70, 1, "#f3ede4");
         String depth = run.stageName() + " " + Theme.forStage(run.stage).title;
         int y = 88;
@@ -540,7 +545,7 @@ final class Renderer {
         String[][] keys = {
             {"MOVE", "ARROWS / WASD"}, {"JUMP", "Z / K / SPACE"}, {"CLAW", "X / J"},
             {"YARN BOMB", "C / L"}, {"ROPE", "V / I"}, {"DOOR, CLIMB", "UP"},
-            {"LOOK", "HOLD UP / DOWN"}, {"PAUSE", "ESC"}, {"NEW RUN", "R"},
+            {"LOOK", "HOLD UP / DOWN"}, {"PAUSE", "ESC"}, {"NEW RUN, SOUND", "R, M"},
         };
         int y = 70;
         for (String[] k : keys) {
@@ -591,10 +596,5 @@ final class Renderer {
         for (int i = 0; i < max; i++) {
             rect(g, i < value ? 0xffd24a : 0x3a3440, bx + i * 8, y + 1, 6, 5);
         }
-    }
-
-    /** The image the HUD and title use for a cat, for anything else that wants it. */
-    CanvasImageSource catImage(CatType cat) {
-        return cats[cat.ordinal()][STAND][0];
     }
 }

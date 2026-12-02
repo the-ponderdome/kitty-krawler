@@ -13,7 +13,7 @@ final class Player extends Body {
     static final double WIDTH = 10, HEIGHT = 13;
     static final double CLIMB_SPEED = 72;
     /** Falls longer than this (in pixels) hurt and stun. */
-    static final double HURT_FALL = 8 * Tile.SIZE;
+    static final double HURT_FALL = 10 * Tile.SIZE;
     static final double SWIPE = 0.22, SWIPE_ACTIVE = 0.12, SWIPE_COOLDOWN = 0.3;
 
     final Run run;

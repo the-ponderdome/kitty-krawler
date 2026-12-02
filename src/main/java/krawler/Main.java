@@ -36,6 +36,14 @@ public final class Main {
         if (seed != null) {
             game.requestedSeed = Run.parseSeed(seed);
         }
+        String stage = param("stage");
+        if (stage != null) {
+            try {
+                game.requestedStage = Integer.parseInt(stage) - 1;
+            } catch (NumberFormatException e) {
+                // Start at the top.
+            }
+        }
         String botCat = param("bot");
         if (botCat != null) {
             bot = new Bot(botCat.equalsIgnoreCase("claude") ? CatType.CLAUDE : CatType.PUMA);

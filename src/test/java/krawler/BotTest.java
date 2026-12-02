@@ -37,7 +37,7 @@ class BotTest {
     void theBotClearsMostStagesWithEitherCat() {
         int tries = 0, cleared = 0;
         StringBuilder failed = new StringBuilder();
-        for (long seed = 1; seed <= 30; seed++) {
+        for (long seed = 1; seed <= 60; seed++) {
             for (CatType cat : CatType.values()) {
                 int stage = (int) (seed % Run.STAGES);
                 tries++;
@@ -49,6 +49,7 @@ class BotTest {
             }
         }
         System.out.println("bot cleared " + cleared + " of " + tries + "; failed:" + failed);
-        assertTrue(cleared * 10 >= tries * 8, cleared + " of " + tries + " failed:" + failed);
+        // The bot is no expert: an odd misjudged jump is its fault, not the cave's.
+        assertTrue(cleared * 10 >= tries * 9, cleared + " of " + tries + " failed:" + failed);
     }
 }

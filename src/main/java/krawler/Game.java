@@ -20,6 +20,8 @@ final class Game {
     private final Random seeds;
     /** A seed asked for in the page address, used for the next run only. */
     long requestedSeed = -1;
+    /** A stage to start at, asked for in the page address (for testing), next run only. */
+    int requestedStage;
     private final java.util.ArrayList<Sfx> uiSounds = new java.util.ArrayList<>();
 
     Game(Random seeds) {
@@ -108,6 +110,8 @@ final class Game {
     void start(CatType cat, long seed) {
         choice = cat.ordinal();
         run = new Run(cat, seed);
+        run.stage = Math.max(0, Math.min(Run.STAGES - 1, requestedStage));
+        requestedStage = 0;
         world = new World(run);
         paused = false;
         show(Screen.PLAY);

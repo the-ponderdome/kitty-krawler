@@ -8,6 +8,8 @@ package krawler;
 final class Reach {
     /** How many tiles up a standing jump (with a ledge grab) is counted on. */
     static final int JUMP = 2;
+    /** The deepest drop counted on: well short of the falls that hurt. */
+    static final int SAFE_DROP = 8;
 
     static boolean canReach(Level level, int fromX, int fromY, int toX, int toY) {
         return from(level, fromX, fromY)[toX + toY * level.w];
@@ -86,8 +88,10 @@ final class Reach {
             return n;
         }
         for (int d = -1; d <= 1; d += 2) {
-            out[n++] = x + d;
-            out[n++] = y;
+            if (safe(level, x + d, y)) {
+                out[n++] = x + d;
+                out[n++] = y;
+            }
         }
         if (level.climbable(x, y) || level.ladderTop(x, y + 1)) {
             out[n++] = x;
@@ -100,25 +104,39 @@ final class Reach {
                 out[n++] = y - up;
             }
             for (int d = -1; d <= 1 && n + 2 <= out.length; d += 2) {
-                if (level.open(x + d, y - up)) {
+                if (level.open(x + d, y - up) && safe(level, x + d, y - up)) {
                     out[n++] = x + d;
                     out[n++] = y - up;
                 }
             }
         }
-        // A running jump over a gap two tiles wide, landing at the same height. Only over a
-        // real gap: where there is ground the cat simply walks.
+        // A running jump over a gap two tiles wide, landing at the same height: only from firm
+        // footing (not off a ladder), and only over a real gap, since on ground the cat walks.
         for (int d = -1; d <= 1 && n + 2 <= out.length; d += 2) {
             boolean clear = true;
             for (int i = 0; i <= 3; i++) {
                 clear &= level.open(x + i * d, y - 1);
             }
-            if (clear && level.open(x + d, y) && level.open(x + 2 * d, y) && !supported(level, x + d, y)) {
+            boolean standing = level.solid(x, y + 1) || level.ladderTop(x, y + 1);
+            if (standing && clear && level.open(x + d, y) && level.open(x + 2 * d, y) && !supported(level, x + d, y)
+                    && safe(level, x + 3 * d, y)) {
                 out[n++] = x + 3 * d;
                 out[n++] = y;
             }
         }
         return n;
+    }
+
+    /** Whether stepping into this cell would not mean a fall long enough to hurt. */
+    private static boolean safe(Level level, int x, int y) {
+        int depth = 0;
+        while (level.open(x, y + depth) && !supported(level, x, y + depth)) {
+            depth++;
+            if (depth > SAFE_DROP) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private Reach() {}

@@ -118,6 +118,20 @@ class LevelGenTest {
                 "S..H###",
                 "#######");
         assertTrue(Reach.canReach(ladder, ladder.entryX, ladder.entryY, 6, 1));
+        // A drop long enough to hurt is never part of the promised way down.
+        assertFalse(Reach.canReach(cliff(10), 1, 1, 2, 11));
+        assertTrue(Reach.canReach(cliff(7), 1, 1, 2, 8));
+    }
+
+    /** A ledge with a sheer drop of this many tiles beside it. */
+    private static Level cliff(int drop) {
+        String[] rows = new String[drop + 2];
+        rows[0] = "S.";
+        for (int i = 1; i <= drop; i++) {
+            rows[i] = "#.";
+        }
+        rows[drop + 1] = "##";
+        return TestLevels.parse(rows);
     }
 
     private static int creatures(Level level) {
