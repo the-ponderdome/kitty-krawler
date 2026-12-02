@@ -232,26 +232,26 @@ final class Art {
 
     static final String[] FROG_SIT = {
         "............",
-        "........nn..",
-        ".......nWKn.",
-        "....nnnNNNNn",
-        "..nnNNNNNNNn",
-        ".nNNNNNNYYYn",
-        "nNNNNNNYYYn.",
-        "nNNnnNNNNn..",
-        ".nn..nNnnNn.",
+        "........uu..",
+        ".......uWKu.",
+        "....uuuUUUUu",
+        "..uuUUUUUUUu",
+        ".uUUUUUUYYYu",
+        "uUUUUUUYYYu.",
+        "uUUuuUUUUu..",
+        ".uu..uUuuUu.",
     };
 
     static final String[] FROG_JUMP = {
-        "........nn..",
-        ".......nWKn.",
-        "....nnnNNNNn",
-        "..nnNNNNNNNn",
-        ".nNNNNNNYYYn",
-        "nNNNNNNYYYn.",
-        "nnNNnnNNnn..",
-        "nn...nn.nn..",
-        "n.....n..n..",
+        "........uu..",
+        ".......uWKu.",
+        "....uuuUUUUu",
+        "..uuUUUUUUUu",
+        ".uUUUUUUYYYu",
+        "uUUUUUUYYYu.",
+        "uuUUuuUUuu..",
+        "uu...uu.uu..",
+        "u.....u..u..",
     };
 
     // ---------------------------------------------------------------- things
@@ -431,6 +431,8 @@ final class Art {
             case 'b' -> 0x5e3a1c;
             case 'M' -> 0xf06a9a;
             case 'm' -> 0xa83462;
+            case 'U' -> 0x3a9ae8;
+            case 'u' -> 0x14305e;
             case 'C' -> 0x44d878;
             case 'c' -> 0x1e7a44;
             default -> -1;

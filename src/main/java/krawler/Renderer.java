@@ -534,7 +534,6 @@ final class Renderer {
         int tw = PixelFont.width(title, 4);
         PixelFont.draw(g, title, W / 2 - tw / 2 + 2, 20, 4, "#3a1a10");
         PixelFont.draw(g, title, W / 2 - tw / 2, 18, 4, "#ffd24a");
-        PixelFont.draw(g, title, W / 2 - tw / 2, 18, 4, "#ffd24a");
         PixelFont.centered(g, "A CAVE RUN WITH PUMA AND CLAUDE", W / 2, 52, 1, "#e0c890");
         boolean hop = (int) (time * 2) % 2 == 0;
         drawBig(CatType.PUMA, hop ? STAND : WALK_A, 34, 70 + (hop ? 0 : -2), 3, false);

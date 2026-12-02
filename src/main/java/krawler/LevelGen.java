@@ -372,7 +372,7 @@ final class LevelGen {
                 boolean floor = level.solid(x, y + 1);
                 boolean ceiling = level.solid(x, y - 1) && level.get(x, y + 1) == Tile.AIR
                         && level.get(x, y + 2) == Tile.AIR;
-                boolean nearEntry = Math.abs(x - level.entryX) <= 4 && Math.abs(y - level.entryY) <= 3;
+                boolean nearEntry = Math.abs(x - level.entryX) <= 6 && Math.abs(y - level.entryY) <= 3;
                 boolean door = x == level.entryX && y == level.entryY
                         || Math.abs(x - level.exitX) <= 1 && Math.abs(y - level.exitY) <= 1;
                 if (floor && !door) {
