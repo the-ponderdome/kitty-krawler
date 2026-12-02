@@ -11,8 +11,10 @@ final class Level {
     private final byte[] tiles;
     /** Ropes the cat has thrown: climbable, hanging over air. */
     private final boolean[] rope;
-    /** Tile cells where the entrance and exit doors stand. */
+    /** Tile cells where the entrance door and the cat flap (the way out) stand. */
     int entryX, entryY, exitX, exitY;
+    /** The final stage: one open hall where the big dog waits, and no cat flap. */
+    boolean arena;
     /** What the generator wants placed when the stage starts. */
     final List<Spawn> spawns = new ArrayList<>();
     /** Tiles changed since the renderer last looked, as x + y * w. */

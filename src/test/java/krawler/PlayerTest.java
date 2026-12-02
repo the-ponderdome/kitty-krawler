@@ -49,7 +49,7 @@ class PlayerTest {
     void claudeIsFasterAndSpringierPumaIsTougherAndHitsHarder() {
         assertTrue(CatType.CLAUDE.speed > CatType.PUMA.speed);
         assertTrue(CatType.CLAUDE.jumpHeight > CatType.PUMA.jumpHeight);
-        assertTrue(CatType.PUMA.hearts > CatType.CLAUDE.hearts);
+        assertTrue(CatType.PUMA.health > CatType.CLAUDE.health);
         assertTrue(CatType.PUMA.claw > CatType.CLAUDE.claw);
     }
 
@@ -200,9 +200,9 @@ class PlayerTest {
                 "....",
                 "####");
         Player p = world.player;
-        int hearts = p.run.hearts;
+        double health = p.run.health;
         TestLevels.hold(world, 2, RIGHT);
-        assertEquals(hearts - 1, p.run.hearts);
+        assertEquals(health * 0.75, p.run.health, 2.5, "a quarter of max health, less a little regeneration");
         assertTrue(p.state == Player.State.STUNNED || p.state == Player.State.NORMAL);
 
         World low = TestLevels.world(CatType.PUMA,
@@ -212,7 +212,7 @@ class PlayerTest {
                 "....",
                 "####");
         TestLevels.hold(low, 2, RIGHT);
-        assertEquals(CatType.PUMA.hearts, low.player.run.hearts);
+        assertEquals(CatType.PUMA.health, low.player.run.health);
     }
 
     @Test
@@ -240,16 +240,35 @@ class PlayerTest {
     }
 
     @Test
-    void theExitDoorEndsTheStage() {
-        World world = TestLevels.world(CatType.CLAUDE,
-                "S..E..",
-                "######");
-        TestLevels.hold(world, 0.45, RIGHT);
-        TestLevels.hold(world, 0.3);
-        assertTrue(world.player.atExit(world.level));
-        Input in = new Input();
-        in.set(UP, true);
-        world.step(in, 1.0 / 60);
-        assertTrue(world.exited);
+    void aFeatherWandGivesAJumpInTheAir() {
+        for (int wands = 0; wands <= 1; wands++) {
+            World world = TestLevels.world(CatType.PUMA,
+                    "......",
+                    "......",
+                    "......",
+                    "......",
+                    "......",
+                    "......",
+                    "S.....",
+                    "######");
+            if (wands > 0) {
+                world.run.add(Item.FEATHER_WAND);
+            }
+            Player p = world.player;
+            double floor = p.bottom(), peak = 0;
+            Input in = new Input();
+            for (double t = 0; t < 1; t += 1.0 / 60) {
+                // Hold jump, let go for a moment at the top, then press it again in the air.
+                in.set(JUMP, t < 0.28 || t > 0.32);
+                world.step(in, 1.0 / 60);
+                in.endStep();
+                peak = Math.max(peak, floor - p.bottom());
+            }
+            if (wands == 0) {
+                assertTrue(peak < CatType.PUMA.jumpHeight, "one jump only: " + peak);
+            } else {
+                assertTrue(peak > CatType.PUMA.jumpHeight * 1.3, "jumped again in the air: " + peak);
+            }
+        }
     }
 }

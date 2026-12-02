@@ -6,6 +6,7 @@ final class Spawn {
         MOUSE, SNAKE, BAT, SPIDER, FROG,
         ROCK, POT, CRATE,
         GOLD, BIG_GOLD, GEM,
+        CHEST_SMALL, CHEST_LARGE, CHEST_RARE, SHRINE,
     }
 
     final Kind kind;

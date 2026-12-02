@@ -1,0 +1,388 @@
+package krawler;
+
+import static krawler.Painter.css;
+import static krawler.Painter.rect;
+
+import java.util.ArrayList;
+import java.util.List;
+import org.teavm.jso.canvas.CanvasRenderingContext2D;
+import org.teavm.jso.dom.html.HTMLCanvasElement;
+
+/**
+ * Everything drawn over the cave: the bar along the top (health, level, supplies, the clock and
+ * the difficulty), the items held, the objective, the boss's health, item pickups and
+ * announcements, and the pause, stage-cleared and end-of-run screens.
+ */
+final class Hud {
+    static final int W = Renderer.W, H = Renderer.H;
+    /** Item icons in the HUD: size and spacing. */
+    static final int ICON = 12, SLOT = 14;
+
+    private final CanvasRenderingContext2D g;
+    private final HTMLCanvasElement face0, face1, yarn, rope, coin, skull;
+    private final HTMLCanvasElement[] icons = new HTMLCanvasElement[Item.values().length];
+    /** Where each item sits in the HUD this frame, for hovering: x, y, item ordinal. */
+    private final List<int[]> slots = new ArrayList<>();
+    /** The mouse over the canvas, in game pixels, or negative when away. */
+    int mouseX = -1, mouseY = -1;
+    private double time;
+
+    Hud(CanvasRenderingContext2D g, HTMLCanvasElement[] faces, HTMLCanvasElement yarn, HTMLCanvasElement rope,
+            HTMLCanvasElement coin, HTMLCanvasElement skull) {
+        this.g = g;
+        face0 = faces[0];
+        face1 = faces[1];
+        this.yarn = yarn;
+        this.rope = rope;
+        this.coin = coin;
+        this.skull = skull;
+        for (Item item : Item.values()) {
+            icons[item.ordinal()] = Painter.paint(item.icon, (c, x, y) -> Item.color(c), false, false);
+        }
+    }
+
+    HTMLCanvasElement icon(Item item) {
+        return icons[item.ordinal()];
+    }
+
+    // ---------------------------------------------------------------- in play
+
+    /** Moves the HUD's own clock on, for blinking. */
+    void tick(double dt) {
+        time += dt;
+    }
+
+    /** The HUD during play; between stages only the bar and items, as the run has moved on. */
+    void drawPlay(World world, boolean playing) {
+        Run run = world.run;
+        slots.clear();
+        topBar(run);
+        int bottom = items(run.collected, run, 3, 20, W - 140);
+        if (!playing) {
+            return;
+        }
+        objective(world, Math.max(bottom, 20));
+        boss(world);
+        banner(world);
+        announcement(world);
+        String seed = "SEED " + run.seedText();
+        g.setGlobalAlpha(0.6);
+        PixelFont.shadowed(g, seed, W - 3 - PixelFont.width(seed, 1), H - 9, 1, "#8a8478");
+        g.setGlobalAlpha(1);
+        tooltip(run);
+    }
+
+    private void topBar(Run run) {
+        rect(g, 0x0b0a10, 0, 0, W, 18);
+        g.setGlobalAlpha(0.5);
+        rect(g, 0x0b0a10, 0, 18, W, 1);
+        g.setGlobalAlpha(1);
+        // The cat's face, two pixels per pixel.
+        g.drawImage(run.cat == CatType.CLAUDE ? face0 : face1, 8, 0, 8, 7, 3, 2, 16, 14);
+        String name = run.cat.name + " LV " + run.level;
+        PixelFont.shadowed(g, name, 22, 2, 1, "#f3ede4");
+
+        // Health, with the shield on top in blue, and experience as a thin line under it.
+        int bx = 22, by = 10, bw = 74;
+        double max = run.maxHealth() + run.maxShield();
+        rect(g, 0x3a1a20, bx, by, bw, 5);
+        int hw = (int) Math.round(bw * run.health / max);
+        int sw = (int) Math.round(bw * run.shield / max);
+        boolean low = run.health < run.maxHealth() * 0.3;
+        rect(g, low && (int) (time * 4) % 2 == 0 ? 0xff5a5a : 0x5ad05a, bx, by, hw, 5);
+        rect(g, 0xffffff, bx, by, hw, 1);
+        if (sw > 0) {
+            rect(g, 0x6ab8ff, bx + hw, by, sw, 5);
+        }
+        rect(g, 0x1a2a3a, bx, by + 6, bw, 1);
+        rect(g, 0x8ad8ff, bx, by + 6, (int) (bw * run.xp / Run.xpToNext(run.level)), 1);
+        String hp = (int) Math.ceil(run.health + run.shield) + "/" + (int) Math.round(max);
+        PixelFont.shadowed(g, hp, bx + bw + 4, 9, 1, low ? "#ff8a8a" : "#c8f0c8");
+
+        int x = 146;
+        g.drawImage(yarn, x, 5);
+        PixelFont.shadowed(g, String.valueOf(run.bombs), x + 11, 6, 1, "#ff8fb0");
+        x += 26;
+        g.drawImage(rope, x, 5);
+        PixelFont.shadowed(g, String.valueOf(run.ropes), x + 11, 6, 1, "#e0c890");
+        x += 26;
+        g.drawImage(coin, x, 6);
+        PixelFont.shadowed(g, "$" + run.gold, x + 9, 6, 1, "#ffd24a");
+
+        difficulty(run, W - 112, 2, 108);
+    }
+
+    /**
+     * The difficulty's name over a bar filling toward the next one, with the clock beside the
+     * bar. The name gets the whole line, so even I'M COMING FOR YOU clears the gold.
+     */
+    private void difficulty(Run run, int x, int y, int w) {
+        double c = run.coefficient();
+        int label = Difficulty.label(c);
+        String name = Difficulty.LABELS[label];
+        PixelFont.shadowed(g, name, x + w - PixelFont.width(name, 1), y, 1, css(Difficulty.COLORS[label]));
+        String clock = Run.clock(run.time);
+        int cw = PixelFont.width(clock, 1);
+        PixelFont.shadowed(g, clock, x + w - cw, y + 9, 1, "#f3ede4");
+        int bw = w - cw - 4, by = y + 11;
+        int next = Difficulty.COLORS[Math.min(Difficulty.COLORS.length - 1, label + 1)];
+        rect(g, Painter.mix(next, 0, 0.7), x, by, bw, 4);
+        rect(g, Difficulty.COLORS[label], x, by, (int) (bw * Difficulty.progress(c)), 4);
+        // A tick for each label still to come keeps the bar reading as a ladder of steps.
+        for (int i = 1; i < 4; i++) {
+            rect(g, 0x0b0a10, x + i * bw / 4, by, 1, 4);
+        }
+    }
+
+    /** The items held, with how many of each; returns the y below the last row. */
+    private int items(List<Item> items, Run run, int x0, int y0, int width) {
+        int perRow = Math.max(1, width / SLOT);
+        for (int i = 0; i < items.size(); i++) {
+            Item item = items.get(i);
+            int x = x0 + (i % perRow) * SLOT, y = y0 + (i / perRow) * SLOT;
+            slot(item, run.count(item), x, y);
+            slots.add(new int[] {x, y, item.ordinal()});
+        }
+        return items.isEmpty() ? y0 : y0 + ((items.size() - 1) / perRow + 1) * SLOT;
+    }
+
+    /** One item icon on a dark tile edged in its tier's color, with its count. */
+    void slot(Item item, int count, int x, int y) {
+        g.setGlobalAlpha(0.75);
+        rect(g, 0x0b0a10, x - 1, y - 1, ICON + 2, ICON + 2);
+        g.setGlobalAlpha(1);
+        rect(g, item.tier.color, x - 1, y + ICON, ICON + 2, 1);
+        g.drawImage(icon(item), x, y);
+        if (count > 1) {
+            String n = String.valueOf(count);
+            PixelFont.tiny(g, n, x + ICON - PixelFont.tinyWidth(n), y + ICON - 4, "#ffffff");
+        }
+    }
+
+    private void objective(World world, int y) {
+        Run run = world.run;
+        String stage = run.stageName() + "  " + world.level.theme.title;
+        PixelFont.shadowed(g, stage, W - 4 - PixelFont.width(stage, 1), y + 2, 1, "#c8c0b4");
+        String goal;
+        String color = "#f3ede4";
+        Objective flap = world.flap;
+        if (world.level.arena) {
+            goal = world.won ? "YOU WON!" : "BEAT THE BIG DOG";
+            color = "#ff9a7a";
+        } else if (flap.state == Objective.State.IDLE) {
+            goal = "FIND THE CAT FLAP";
+        } else if (flap.charging()) {
+            int percent = (int) (flap.charge * 100);
+            if (!world.catNearFlap() && !world.player.dead()) {
+                goal = "STAY NEAR THE CAT FLAP!";
+                color = (int) (time * 4) % 2 == 0 ? "#ff6a6a" : "#ffb0b0";
+            } else if (flap.charge >= 1 && world.bossAlive()) {
+                goal = "BEAT " + world.boss.title;
+                color = "#ff9a7a";
+            } else {
+                goal = "CHARGING CAT FLAP " + percent + "%";
+                color = "#ffd24a";
+            }
+            int bw = 108, bx = W - 4 - bw, by = y + 20;
+            rect(g, 0x2a2410, bx, by, bw, 3);
+            rect(g, 0xffd24a, bx, by, (int) (bw * flap.charge), 3);
+        } else {
+            goal = "GO THROUGH THE CAT FLAP";
+            color = (int) (time * 3) % 2 == 0 ? "#8fdc5a" : "#c8f0a0";
+        }
+        PixelFont.shadowed(g, goal, W - 4 - PixelFont.width(goal, 1), y + 11, 1, color);
+    }
+
+    private void boss(World world) {
+        Boss b = world.boss;
+        if (b == null || b.dead) {
+            return;
+        }
+        int bw = 180, bx = W / 2 - bw / 2, by = H - 12;
+        PixelFont.centered(g, b.title, W / 2, by - 10, 1, "#ff9a7a");
+        rect(g, 0x0b0a10, bx - 1, by - 1, bw + 2, 7);
+        rect(g, 0x4a1418, bx, by, bw, 5);
+        rect(g, 0xe0403a, bx, by, (int) (bw * Math.max(0, b.hp) / b.maxHp), 5);
+        rect(g, 0xff9a8a, bx, by, (int) (bw * Math.max(0, b.hp) / b.maxHp), 1);
+    }
+
+    /** The item just picked up: its icon, name and what it does. */
+    private void banner(World world) {
+        if (world.banner == null || world.bannerTime <= 0) {
+            return;
+        }
+        Item item = world.banner;
+        double fade = Math.min(1, world.bannerTime * 2);
+        int bw = Math.max(PixelFont.width(item.effect, 1), PixelFont.width(item.title, 1)) + 46;
+        int bx = W / 2 - bw / 2, by = H - (world.bossAlive() ? 60 : 44);
+        g.setGlobalAlpha(fade);
+        panel(bx, by, bw, 32, item.tier.color);
+        g.drawImage(icon(item), bx + 6, by + 4, ICON * 2, ICON * 2);
+        PixelFont.shadowed(g, item.title, bx + 38, by + 7, 1, css(item.tier.color));
+        PixelFont.shadowed(g, item.effect, bx + 38, by + 18, 1, "#f3ede4");
+        g.setGlobalAlpha(1);
+    }
+
+    private void announcement(World world) {
+        if (world.message == null || world.messageTime <= 0) {
+            return;
+        }
+        double fade = Math.min(1, world.messageTime * 1.5);
+        g.setGlobalAlpha(fade);
+        int scale = PixelFont.width(world.message, 2) < W - 16 ? 2 : 1;
+        PixelFont.centered(g, world.message, W / 2, 62, scale, css(world.messageColor));
+        g.setGlobalAlpha(1);
+    }
+
+    /** What an item does, when the mouse rests on it. */
+    private void tooltip(Run run) {
+        for (int[] s : slots) {
+            if (mouseX >= s[0] - 1 && mouseX < s[0] + ICON + 1 && mouseY >= s[1] - 1 && mouseY < s[1] + ICON + 1) {
+                Item item = Item.values()[s[2]];
+                String head = item.title + (run.count(item) > 1 ? " X" + run.count(item) : "");
+                int tw = Math.max(PixelFont.width(head, 1), PixelFont.width(item.effect, 1)) + 10;
+                int tx = Math.min(W - tw - 2, s[0]), ty = s[1] + ICON + 4;
+                panel(tx, ty, tw, 26, item.tier.color);
+                PixelFont.shadowed(g, head, tx + 5, ty + 5, 1, css(item.tier.color));
+                PixelFont.shadowed(g, item.effect, tx + 5, ty + 15, 1, "#f3ede4");
+                return;
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- screens
+
+    void panel(int x, int y, int w, int h, int edge) {
+        double alpha = g.getGlobalAlpha();
+        g.setGlobalAlpha(alpha * 0.9);
+        rect(g, 0x0b0a10, x, y, w, h);
+        g.setGlobalAlpha(alpha);
+        rect(g, edge, x, y, w, 1);
+        rect(g, edge, x, y + h - 1, w, 1);
+        rect(g, edge, x, y, 1, h);
+        rect(g, edge, x + w - 1, y, 1, h);
+    }
+
+    void drawPause(Game game) {
+        Run run = game.run;
+        int rows = Math.max(1, (run.collected.size() + Game.PAUSE_COLUMNS - 1) / Game.PAUSE_COLUMNS);
+        int pw = 300, ph = 116 + rows * SLOT, px = W / 2 - pw / 2, py = (H - ph) / 2 + 8;
+        panel(px, py, pw, ph, 0x5a4a3a);
+        PixelFont.centered(g, "PAUSED", W / 2, py + 8, 2, "#ffd24a");
+        String stats = "LV " + run.level + "   DAMAGE " + Math.round(run.damage()) + "   CRIT "
+                + Math.round(Math.min(1, run.stats.crit) * 100) + "%   SPEED " + Math.round(run.speed());
+        PixelFont.centered(g, stats, W / 2, py + 28, 1, "#c8c0b4");
+        List<Item> items = run.collected;
+        int gx = W / 2 - Game.PAUSE_COLUMNS * SLOT / 2, gy = py + 42;
+        if (items.isEmpty()) {
+            PixelFont.centered(g, "NO ITEMS YET", W / 2, gy + 6, 1, "#8a8478");
+            PixelFont.centered(g, "PRESS UP AT A CHEST TO BUY ONE", W / 2, gy + 18, 1, "#8a8478");
+        }
+        for (int i = 0; i < items.size(); i++) {
+            Item item = items.get(i);
+            int x = gx + (i % Game.PAUSE_COLUMNS) * SLOT, y = gy + (i / Game.PAUSE_COLUMNS) * SLOT;
+            slot(item, run.count(item), x, y);
+            if (i == game.pick) {
+                int k = (int) (time * 4) % 2 == 0 ? 0xffd24a : 0xffffff;
+                rect(g, k, x - 2, y - 2, ICON + 4, 1);
+                rect(g, k, x - 2, y + ICON + 1, ICON + 4, 1);
+                rect(g, k, x - 2, y - 2, 1, ICON + 4);
+                rect(g, k, x + ICON + 1, y - 2, 1, ICON + 4);
+            }
+        }
+        if (!items.isEmpty()) {
+            Item item = items.get(Math.min(game.pick, items.size() - 1));
+            int iy = gy + ((items.size() - 1) / Game.PAUSE_COLUMNS + 1) * SLOT + 6;
+            String head = item.title + "  X" + run.count(item) + "  " + item.tier.title;
+            PixelFont.centered(g, head, W / 2, iy, 1, css(item.tier.color));
+            PixelFont.centered(g, item.effect, W / 2, iy + 11, 1, "#f3ede4");
+            PixelFont.centered(g, "ARROWS: LOOK AT YOUR ITEMS", W / 2, iy + 24, 1, "#5a5448");
+        }
+        String[][] keys = {{"ESC", "PLAY"}, {"R", "NEW RUN"}, {"T", "CAT"}, {"M", "SOUND"}};
+        int x = px + 18;
+        for (String[] row : keys) {
+            PixelFont.shadowed(g, row[0], x, py + ph - 14, 1, "#ffd24a");
+            PixelFont.shadowed(g, row[1], x + PixelFont.width(row[0], 1) + 5, py + ph - 14, 1, "#f3ede4");
+            x += PixelFont.width(row[0] + row[1], 1) + 22;
+        }
+    }
+
+    void drawCleared(Game game) {
+        Run run = game.run;
+        int done = run.stage - 1;
+        panel(W / 2 - 110, 40, 220, 124, 0x5a4a3a);
+        PixelFont.centered(g, Run.stageName(done) + " CLEARED!", W / 2, 50, 2, "#ffd24a");
+        String[][] rows = {
+            {"STAGE TIME", Run.clock(run.time - run.stageTime)}, {"GOLD FOUND", String.valueOf(run.goldEarned - run.stageGold)},
+            {"LEVEL", String.valueOf(run.level)}, {"ITEMS", String.valueOf(run.itemTotal())},
+        };
+        int y = 74;
+        for (String[] row : rows) {
+            PixelFont.shadowed(g, row[0], W / 2 - 86, y, 1, "#8a8478");
+            PixelFont.shadowed(g, row[1], W / 2 + 86 - PixelFont.width(row[1], 1), y, 1, "#f3ede4");
+            y += 11;
+        }
+        Theme next = Theme.forStage(run.stage);
+        PixelFont.centered(g, "NEXT: " + run.stageName() + "  " + next.title, W / 2, y + 6, 1,
+                run.stage == Run.FINAL ? "#ff9a7a" : "#8fdc5a");
+        int label = Difficulty.label(run.coefficient());
+        PixelFont.centered(g, "DIFFICULTY: " + Difficulty.LABELS[label], W / 2, y + 18, 1, css(Difficulty.COLORS[label]));
+        if ((int) (time * 2) % 2 == 0) {
+            PixelFont.centered(g, "PRESS JUMP", W / 2, y + 32, 1, "#8a8478");
+        }
+    }
+
+    /** The end of a run, won or lost: how it went, and everything collected. */
+    void drawSummary(Game game, boolean won) {
+        Run run = game.run;
+        double appear = Math.min(1, game.screenTime * 3);
+        g.setGlobalAlpha(appear);
+        int pw = 300, ph = 196, px = W / 2 - pw / 2, py = 10;
+        panel(px, py, pw, ph, won ? 0xffd24a : 0x7a3a3a);
+        if (won) {
+            PixelFont.centered(g, "YOU WON!", W / 2, py + 8, 2, "#ffd24a");
+            PixelFont.centered(g, run.cat.name + " BEAT THE BIG DOG AND ESCAPED", W / 2, py + 28, 1, "#f3ede4");
+        } else {
+            g.drawImage(skull, W / 2 - 4, py + 6);
+            PixelFont.centered(g, run.cat.name + "'S RUN IS OVER", W / 2, py + 17, 1, "#ff8a8a");
+            PixelFont.centered(g, "KILLED BY " + run.cause, W / 2, py + 28, 1, "#f3ede4");
+        }
+        String[][] rows = {
+            {"TIME", Run.clock(run.time)}, {"STAGE", won ? "ALL 7" : (run.stage + 1) + " " + Theme.forStage(run.stage).title},
+            {"LEVEL", String.valueOf(run.level)}, {"KILLS", String.valueOf(run.kills)},
+        };
+        int y = py + 44;
+        for (int i = 0; i < rows.length; i++) {
+            int cx = i % 2 == 0 ? px + 14 : W / 2 + 8, cw = pw / 2 - 22;
+            int ry = y + (i / 2) * 11;
+            PixelFont.shadowed(g, rows[i][0], cx, ry, 1, "#8a8478");
+            String value = rows[i][1];
+            PixelFont.shadowed(g, value, cx + cw - PixelFont.width(value, 1), ry, 1, "#ffd24a");
+        }
+        // Gold and the difficulty share a centered line: the difficulty's name can be long.
+        int label = Difficulty.label(run.coefficient());
+        String[] parts = {"GOLD ", String.valueOf(run.goldEarned), "   DIFFICULTY ", Difficulty.LABELS[label]};
+        String[] colors = {"#8a8478", "#ffd24a", "#8a8478", css(Difficulty.COLORS[label])};
+        int lx = W / 2 - PixelFont.width(String.join("", parts), 1) / 2;
+        for (int i = 0; i < parts.length; i++) {
+            PixelFont.shadowed(g, parts[i], lx, y + 22, 1, colors[i]);
+            lx += PixelFont.width(parts[i], 1) + 1;
+        }
+        y += 40;
+        PixelFont.centered(g, "ITEMS (" + run.itemTotal() + ")", W / 2, y, 1, "#c8c0b4");
+        List<Item> items = run.collected;
+        int perRow = 18;
+        int gx = W / 2 - Math.min(items.size(), perRow) * SLOT / 2;
+        for (int i = 0; i < items.size(); i++) {
+            Item item = items.get(i);
+            slot(item, run.count(item), gx + (i % perRow) * SLOT + 1, y + 11 + (i / perRow) * SLOT);
+        }
+        if (items.isEmpty()) {
+            PixelFont.centered(g, "NONE", W / 2, y + 13, 1, "#5a5448");
+        }
+        PixelFont.centered(g, "SEED " + run.seedText(), W / 2, py + ph - 32, 1, "#5a5448");
+        PixelFont.centered(g, "JUMP OR R: NEW RUN", W / 2, py + ph - 20, 1, (int) (time * 2) % 2 == 0 ? "#f3ede4" : "#c8c0b4");
+        PixelFont.centered(g, "T: CHANGE CAT", W / 2, py + ph - 10, 1, "#8a8478");
+        g.setGlobalAlpha(1);
+    }
+}

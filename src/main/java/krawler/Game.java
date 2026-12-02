@@ -15,6 +15,8 @@ final class Game {
     /** The highlighted cat on the select screen. */
     int choice;
     boolean paused;
+    /** The item picked out on the pause screen, as an index into the run's items. */
+    int pick;
     Run run;
     World world;
     private final Random seeds;
@@ -22,6 +24,8 @@ final class Game {
     long requestedSeed = -1;
     /** A stage to start at, asked for in the page address (for testing), next run only. */
     int requestedStage;
+    /** Random items to start with, asked for in the page address (for testing), next run only. */
+    int requestedItems;
     private final java.util.ArrayList<Sfx> uiSounds = new java.util.ArrayList<>();
 
     Game(Random seeds) {
@@ -85,16 +89,37 @@ final class Game {
                 paused = false;
                 show(Screen.SELECT);
             }
+            choose(in);
             return;
         }
         world.step(in, dt);
         if (world.exited) {
             run.stage++;
-            show(run.stage >= Run.STAGES ? Screen.WON : Screen.CLEARED);
+            show(Screen.CLEARED);
+        } else if (world.won && world.wonTime > 3) {
+            show(Screen.WON);
         } else if (world.player.dead() && world.deadTime > 1.4) {
             show(Screen.DEAD);
         }
     }
+
+    /** Moves the pick around the pause screen's grid of items. */
+    private void choose(Input in) {
+        int count = run.collected.size();
+        if (count == 0) {
+            return;
+        }
+        int move = (in.pressed(Input.Button.RIGHT) ? 1 : 0) - (in.pressed(Input.Button.LEFT) ? 1 : 0)
+                + (in.pressed(Input.Button.DOWN) ? PAUSE_COLUMNS : 0) - (in.pressed(Input.Button.UP) ? PAUSE_COLUMNS : 0);
+        if (move != 0) {
+            pick = Math.floorMod(pick + move, count);
+            ui(Sfx.SELECT);
+        }
+        pick = Math.min(pick, count - 1);
+    }
+
+    /** Items per row on the pause screen. */
+    static final int PAUSE_COLUMNS = 13;
 
     private static boolean confirm(Input in) {
         return in.pressed(Input.Button.JUMP) || in.pressed(Input.Button.START) || in.pressed(Input.Button.CLAW);
@@ -110,8 +135,16 @@ final class Game {
     void start(CatType cat, long seed) {
         choice = cat.ordinal();
         run = new Run(cat, seed);
-        run.stage = Math.max(0, Math.min(Run.STAGES - 1, requestedStage));
+        run.stage = Math.max(0, Math.min(Run.FINAL, requestedStage));
         requestedStage = 0;
+        java.util.Random gifts = new java.util.Random(seed);
+        for (int i = 0; i < requestedItems; i++) {
+            Item.Tier tier = Item.Tier.values()[gifts.nextInt(10) < 6 ? 0 : gifts.nextInt(10) < 8 ? 1 : 2];
+            run.add(Item.random(tier, gifts));
+        }
+        run.health = run.maxHealth();
+        requestedItems = 0;
+        pick = 0;
         world = new World(run);
         paused = false;
         show(Screen.PLAY);

@@ -6,6 +6,7 @@ import org.teavm.jso.browser.Window;
 import org.teavm.jso.canvas.CanvasRenderingContext2D;
 import org.teavm.jso.dom.events.Event;
 import org.teavm.jso.dom.events.KeyboardEvent;
+import org.teavm.jso.dom.events.MouseEvent;
 import org.teavm.jso.dom.html.HTMLCanvasElement;
 import org.teavm.jso.dom.html.HTMLDocument;
 import org.teavm.jso.dom.html.HTMLElement;
@@ -44,6 +45,14 @@ public final class Main {
                 // Start at the top.
             }
         }
+        String items = param("items");
+        if (items != null) {
+            try {
+                game.requestedItems = Integer.parseInt(items);
+            } catch (NumberFormatException e) {
+                // No gifts.
+            }
+        }
         String botCat = param("bot");
         if (botCat != null) {
             bot = new Bot(botCat.equalsIgnoreCase("claude") ? CatType.CLAUDE : CatType.PUMA);
@@ -58,6 +67,14 @@ public final class Main {
             java.util.Arrays.fill(keys, false);
             input.releaseAll();
         });
+        canvas.addEventListener("mousemove", (MouseEvent e) -> {
+            renderer.hud.mouseX = (int) (canvasX(canvas, e.getClientX()));
+            renderer.hud.mouseY = (int) (canvasY(canvas, e.getClientY()));
+        });
+        canvas.addEventListener("mouseleave", (Event e) -> {
+            renderer.hud.mouseX = -1;
+            renderer.hud.mouseY = -1;
+        });
         for (String type : new String[] {"keydown", "pointerdown", "touchend"}) {
             window.addEventListener(type, (Event e) -> audio.unlock());
         }
@@ -68,6 +85,13 @@ public final class Main {
     @JSBody(params = "name", script = "var v = new URLSearchParams(window.location.search).get(name);"
             + "return v === null ? null : v;")
     private static native String param(String name);
+
+    /** A point on the page, in the canvas's own pixels. */
+    @JSBody(params = {"c", "x"}, script = "var r = c.getBoundingClientRect(); return (x - r.left) * c.width / r.width;")
+    private static native double canvasX(HTMLCanvasElement c, double x);
+
+    @JSBody(params = {"c", "y"}, script = "var r = c.getBoundingClientRect(); return (y - r.top) * c.height / r.height;")
+    private static native double canvasY(HTMLCanvasElement c, double y);
 
     /** Which game buttons the connected gamepads hold, one bit per Input.Button. */
     @JSBody(script = "var pads = navigator.getGamepads ? navigator.getGamepads() : [];"
@@ -179,7 +203,11 @@ public final class Main {
             Run run = game.run;
             s.append(",\"cat\":\"").append(run.cat.name).append('"')
                     .append(",\"stage\":").append(run.stage)
-                    .append(",\"hearts\":").append(run.hearts)
+                    .append(",\"health\":").append((int) Math.ceil(run.health))
+                    .append(",\"level\":").append(run.level)
+                    .append(",\"items\":").append(run.itemTotal())
+                    .append(",\"kills\":").append(run.kills)
+                    .append(",\"time\":").append((int) run.time)
                     .append(",\"gold\":").append(run.gold)
                     .append(",\"seed\":\"").append(run.seedText()).append('"');
             if (run.cause != null) {
@@ -192,6 +220,20 @@ public final class Main {
                     .append(",\"exitX\":").append(game.world.level.exitX * Tile.SIZE)
                     .append(",\"exitY\":").append(game.world.level.exitY * Tile.SIZE)
                     .append(",\"state\":\"").append(p.state.name()).append('"');
+            if (game.world.flap != null) {
+                s.append(",\"flap\":\"").append(game.world.flap.state.name()).append('"')
+                        .append(",\"charge\":").append((int) (game.world.flap.charge * 100));
+            }
+            if (game.world.boss != null) {
+                s.append(",\"boss\":").append((int) Math.max(0, game.world.boss.hp));
+            }
+            int chests = 0;
+            for (Entity e : game.world.entities) {
+                if (e instanceof Things.Chest && ((Things.Chest) e).open) {
+                    chests++;
+                }
+            }
+            s.append(",\"opened\":").append(chests);
         }
         return s.append('}').toString();
     }

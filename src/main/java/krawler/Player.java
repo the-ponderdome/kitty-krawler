@@ -33,6 +33,10 @@ final class Player extends Body {
     int climbCol;
     /** Things the current swipe has already hit. */
     final List<Entity> clawed = new ArrayList<>();
+    /** Jumps left before landing again (from the Feather Wand). */
+    int airJumps;
+    /** Seconds standing still, seconds since the last hurt, seconds of Zoomies left. */
+    double still, sinceHurt = 99, zoom;
 
     Player(Run run) {
         super(WIDTH, HEIGHT);
@@ -50,7 +54,7 @@ final class Player extends Body {
 
     /** The area the claws reach: in front of the cat. */
     double[] clawBox() {
-        double reach = 15;
+        double reach = 15 + run.stats.reach;
         return new double[] {facing > 0 ? x + w - 3 : x - reach + 3, y - 2, reach, h + 3};
     }
 
@@ -62,6 +66,9 @@ final class Player extends Body {
         swipe -= dt;
         swipeCooldown -= dt;
         dropTime -= dt;
+        zoom -= dt;
+        sinceHurt += dt;
+        still = onGround && Math.abs(vx) < 1 && state == State.NORMAL ? still + dt : 0;
         prevBottom = bottom();
         switch (state) {
             case DEAD -> {
@@ -103,7 +110,7 @@ final class Player extends Body {
         boolean up = in.held(Input.Button.UP), down = in.held(Input.Button.DOWN);
         crouching = onGround && down;
 
-        double target = dir * run.speed * (crouching ? 0.45 : 1);
+        double target = dir * run.speed() * (zoom > 0 ? 1.5 : 1) * (crouching ? 0.45 : 1);
         double grip = level.theme.grip;
         double accel;
         if (onGround) {
@@ -117,8 +124,21 @@ final class Player extends Body {
         }
 
         coyote = onGround ? 0.09 : coyote - dt;
+        if (onGround) {
+            airJumps = run.stats.airJumps;
+        }
         jumpBuffer = in.pressed(Input.Button.JUMP) ? 0.12 : jumpBuffer - dt;
-        if (jumpBuffer > 0 && coyote > 0) {
+        if (in.pressed(Input.Button.JUMP) && coyote <= 0 && airJumps > 0) {
+            // A jump in mid air, with a puff of feathers.
+            airJumps--;
+            jumpBuffer = 0;
+            vy = -run.jumpSpeed() * 0.9;
+            jumping = true;
+            world.sfx(Sfx.JUMP);
+            for (int i = 0; i < 6; i++) {
+                world.particles.add(new Particle(centerX(), bottom(), (i - 2.5) * 18, 30, 0.35, 0x58d8d0, 1, 0));
+            }
+        } else if (jumpBuffer > 0 && coyote > 0) {
             jumpBuffer = 0;
             coyote = 0;
             if (down && onGround && onLadderTop(level)) {
@@ -139,6 +159,10 @@ final class Player extends Body {
         }
         dropThrough = dropTime > 0;
 
+        // Chests and the cat flap come before climbing a rope or ladder hanging in front of them.
+        if (in.pressed(Input.Button.UP) && onGround && world.interact()) {
+            return;
+        }
         int col = Level.cell(centerX());
         if (up && grabCooldown <= 0 && level.climbable(col, Level.cell(centerY()))) {
             startClimb(col);
@@ -158,10 +182,6 @@ final class Player extends Body {
         }
         look = lookTime > 0.45 ? (up ? -1 : 1) : 0;
 
-        if (in.pressed(Input.Button.UP) && onGround && atExit(level)) {
-            world.reachExit();
-            return;
-        }
         tools(world, in, up, down);
 
         boolean was = onGround;
@@ -172,10 +192,6 @@ final class Player extends Body {
         if (state == State.NORMAL && !onGround && vy > 0 && dir != 0 && !down && grabCooldown <= 0) {
             tryGrab(world, dir);
         }
-    }
-
-    boolean atExit(Level level) {
-        return level.isExit(Level.cell(centerX()), Level.cell(bottom() - 1));
     }
 
     private boolean onLadderTop(Level level) {
@@ -199,7 +215,7 @@ final class Player extends Body {
             double drop = bottom() - peakBottom;
             if (drop >= HURT_FALL) {
                 invuln = 0;
-                hurt(world, drop >= 2 * HURT_FALL ? 2 : 1, "A LONG FALL", centerX(), true);
+                hurt(world, run.maxHealth() * (drop >= 2 * HURT_FALL ? 0.5 : 0.25), "A LONG FALL", centerX(), true);
                 // A hard landing knocks the wind out, not the cat sideways.
                 vx = 0;
                 vy = 0;
@@ -233,6 +249,7 @@ final class Player extends Body {
         if (nearTop && level.solid(col, row) && !level.solid(col, row - 1)
                 && !level.solid(Level.cell(centerX()), row - 1)) {
             state = State.HANG;
+            airJumps = run.stats.airJumps;
             facing = dir;
             vx = vy = 0;
             y = top - 3;
@@ -287,6 +304,7 @@ final class Player extends Body {
 
     void startClimb(int col) {
         state = State.CLIMB;
+        airJumps = run.stats.airJumps;
         climbCol = col;
         x = col * Tile.SIZE + (Tile.SIZE - w) / 2;
         vx = vy = 0;
@@ -346,7 +364,7 @@ final class Player extends Body {
     private void tools(World world, Input in, boolean up, boolean down) {
         if (in.pressed(Input.Button.CLAW) && swipeCooldown <= 0 && state != State.CLIMB) {
             swipe = SWIPE;
-            swipeCooldown = SWIPE_COOLDOWN;
+            swipeCooldown = run.clawCooldown();
             clawed.clear();
             world.sfx(Sfx.CLAW);
         }
@@ -362,11 +380,21 @@ final class Player extends Body {
 
     // ---------------------------------------------------------------- getting hurt
 
-    void hurt(World world, int damage, String cause, double fromX, boolean stun) {
+    void hurt(World world, double damage, String cause, double fromX, boolean stun) {
         if (state == State.DEAD || invuln > 0) {
             return;
         }
-        run.hearts -= damage;
+        if (world.chance(run.stats.block)) {
+            // Fluffy Fur shrugged it off.
+            invuln = 0.5;
+            world.texts.add(new World.Text(centerX(), y - 2, "BLOCKED", 0xe8e0d0, 0.8));
+            world.sfx(Sfx.BLOCK);
+            return;
+        }
+        sinceHurt = 0;
+        double soak = Math.min(run.shield, damage);
+        run.shield -= soak;
+        run.health -= damage - soak;
         flash = 0.3;
         invuln = 1.2;
         world.shake(3);
@@ -375,8 +403,8 @@ final class Player extends Body {
         vx = (centerX() < fromX ? -1 : 1) * 120;
         vy = Math.min(vy, -160);
         jumping = false;
-        if (run.hearts <= 0) {
-            run.hearts = 0;
+        if (run.health <= 0) {
+            run.health = 0;
             die(world, cause);
             return;
         }
@@ -395,7 +423,22 @@ final class Player extends Body {
         if (state == State.DEAD) {
             return;
         }
-        run.hearts = 0;
+        for (Item item : Item.values()) {
+            int n = run.count(item);
+            if (n > 0 && item.saves(world, n)) {
+                // Back on all four paws.
+                run.health = run.maxHealth();
+                state = State.NORMAL;
+                invuln = 2.5;
+                vy = -320;
+                flash = 0.5;
+                world.announce(item.title + "!", item.tier.color);
+                world.flashes.add(new double[] {centerX(), centerY(), 90, 0.8, 0.8});
+                world.sfx(Sfx.LIFE);
+                return;
+            }
+        }
+        run.health = 0;
         state = State.DEAD;
         run.cause = cause;
         vy = -220;

@@ -2,9 +2,10 @@ package krawler;
 
 /**
  * A simple autopilot that plays the game through the same buttons a player uses: it follows
- * the Reach path to the exit, claws creatures in its way and restarts when it dies. It exists
- * to test that the stages really can be played (in JUnit and, with ?bot in the address, in the
- * browser); it is not part of normal play.
+ * Reach paths to items, to chests it can pay for and to the cat flap, wakes the flap and holds
+ * its ground clawing at whatever comes, and restarts when it dies. It exists to test that the
+ * stages really can be played (in JUnit and, with ?bot in the address, in the browser); it is
+ * not part of normal play.
  */
 final class Bot {
     private static final Input.Button LEFT = Input.Button.LEFT, RIGHT = Input.Button.RIGHT,
@@ -19,6 +20,14 @@ final class Bot {
     private double stuck;
     private int aimCol = -1, aimRow = -1, takeoffCol = -1;
     private boolean ropeTried;
+    private int goalX = -1, goalY = -1;
+    /** Seconds spent going after the current loot, and loot given up on, by cell, this stage. */
+    private double goalTime;
+    private final java.util.Set<Integer> givenUp = new java.util.HashSet<>();
+    /** The shortest way left to each goal so far, by cell, and how long since any got shorter. */
+    private final java.util.Map<Integer, Integer> bestLeft = new java.util.HashMap<>();
+    private double noProgress;
+    private World stage;
 
     Bot(CatType cat) {
         this.cat = cat;
@@ -67,6 +76,20 @@ final class Bot {
     private void play(World world, double dt) {
         Player p = world.player;
         Level level = world.level;
+        if (stage != world) {
+            stage = world;
+            givenUp.clear();
+            bestLeft.clear();
+            goalTime = 0;
+            noProgress = 0;
+        }
+        goalTime += dt;
+        if (goalTime > 20 && (goalX != level.exitX || goalY != level.exitY)) {
+            // This loot is not working out: leave it.
+            givenUp.add(goalX + goalY * level.w);
+            goalTime = 0;
+            replan = 0;
+        }
         hold(LEFT, false);
         hold(RIGHT, false);
         hold(UP, false);
@@ -92,6 +115,9 @@ final class Bot {
         } else {
             stuck += dt;
         }
+        if (!level.arena && watchProgress(world, cell, dt)) {
+            return;
+        }
         if (!p.onGround && p.state == Player.State.NORMAL && aimCol >= 0) {
             // Mid-jump: carry it through to the planned landing before planning again.
             boolean rising = aimRow >= 0 && p.bottom() > (aimRow + 1) * Tile.SIZE + 1;
@@ -101,15 +127,32 @@ final class Bot {
         replan -= dt;
         int index = indexOf(cell);
         if (path == null || replan <= 0 || index < 0) {
-            path = Reach.path(level, cx, cy, level.exitX, level.exitY);
+            chooseGoal(world, cx, cy);
+            path = Reach.path(level, cx, cy, goalX, goalY);
             replan = 0.4;
             index = path == null ? -1 : 0;
         }
-        if (p.onGround && p.atExit(level)) {
-            tap(UP);
+        if (level.arena) {
+            fightTheDog(world);
             return;
         }
+        Objective flap = world.flap;
+        boolean holding = flap.charging() && world.catNearFlap();
+        if (p.onGround && (world.atFlap() && !flap.charging() || touchingChest(world))) {
+            tap(UP);
+            if (world.atFlap() && flap.open() || !world.atFlap()) {
+                return;
+            }
+        }
         clawAtCreatures(world);
+        if (holding && world.bossAlive()) {
+            faceTrouble(world);
+        }
+        if (holding && cx == goalX && cy == goalY) {
+            // In the zone with the charge running: stand and fight.
+            faceTrouble(world);
+            return;
+        }
         if (p.state == Player.State.HANG) {
             hold(UP, true);
             return;
@@ -208,6 +251,45 @@ final class Bot {
         }
     }
 
+    /**
+     * Notices a way that is not working out: a jump that keeps failing moves the cat between
+     * cells without getting it closer, which the same-cell check cannot see. Loot is given up;
+     * on the way to the flap the bot throws a rope for a new way up, or hops about. True when it
+     * acted this step.
+     */
+    private boolean watchProgress(World world, int cell, double dt) {
+        Level level = world.level;
+        int index = indexOf(cell);
+        int goal = goalX + goalY * level.w;
+        if (world.flap.charging() || index < 0) {
+            noProgress = world.flap.charging() ? 0 : noProgress + dt;
+        } else {
+            int left = path.length - 1 - index;
+            if (left < bestLeft.getOrDefault(goal, Integer.MAX_VALUE)) {
+                bestLeft.put(goal, left);
+                noProgress = 0;
+            } else {
+                noProgress += dt;
+            }
+        }
+        if (noProgress < 8 || !world.player.onGround) {
+            return false;
+        }
+        noProgress = 0;
+        bestLeft.clear();
+        replan = 0;
+        if (goalX != level.exitX || goalY != level.exitY) {
+            givenUp.add(goal);
+            return false;
+        }
+        if (world.player.run.ropes > 0) {
+            tap(Input.Button.ROPE);
+            return true;
+        }
+        stuck = 3.5;
+        return false;
+    }
+
     private void jump(int col) {
         hold(JUMP, false);
         in.set(JUMP, true);
@@ -245,6 +327,134 @@ final class Bot {
             hold(RIGHT, true);
         } else if (p.centerX() > target + 1.5) {
             hold(LEFT, true);
+        }
+    }
+
+    /** Items lying about first, then a chest the purse can pay for, then the cat flap. */
+    private void chooseGoal(World world, int cx, int cy) {
+        Level level = world.level;
+        int oldX = goalX, oldY = goalY;
+        goalX = level.exitX;
+        goalY = level.exitY;
+        if (level.arena) {
+            return;
+        }
+        boolean charging = world.flap.charging();
+        Boss boss = world.boss;
+        if (charging && world.bossAlive() && boss.warp <= 0 && boss.onGround
+                && Objective.close(boss.centerX() - world.flapX(), boss.centerY() - world.flapY())) {
+            // Go and fight the boss rather than wait for it.
+            int bx = Level.cell(boss.centerX()), by = Level.cell(boss.bottom() - 1);
+            if (Reach.path(level, cx, cy, bx, by) != null) {
+                goalX = bx;
+                goalY = by;
+                return;
+            }
+        }
+        int best = Integer.MAX_VALUE;
+        for (Entity e : world.entities) {
+            int worth;
+            if (e instanceof Things.ItemDrop) {
+                worth = 0;
+            } else if (e instanceof Things.Chest && !charging) {
+                Things.Chest chest = (Things.Chest) e;
+                if (chest.open || chest.price > world.run.gold) {
+                    continue;
+                }
+                worth = 10;
+            } else {
+                continue;
+            }
+            int tx = Level.cell(e.centerX()), ty = Level.cell(e.bottom() - 1);
+            if (givenUp.contains(tx + ty * level.w)) {
+                continue;
+            }
+            if (charging && !Objective.close(e.centerX() - world.flapX(), e.centerY() - world.flapY())) {
+                continue;
+            }
+            int[] way = Reach.path(level, cx, cy, tx, ty);
+            // Never into a pit it cannot climb back out of to the flap.
+            if (way != null && way.length + worth < best && way.length < 70
+                    && Reach.canReach(level, tx, ty, level.exitX, level.exitY)) {
+                best = way.length + worth;
+                goalX = tx;
+                goalY = ty;
+            }
+        }
+        if (goalX != oldX || goalY != oldY) {
+            goalTime = 0;
+        }
+    }
+
+    private static boolean touchingChest(World world) {
+        for (Entity e : world.entities) {
+            if (e instanceof Things.Chest && !((Things.Chest) e).open && ((Things.Chest) e).price <= world.run.gold
+                    && world.player.overlaps(e.x - 2, e.y - 2, e.w + 4, e.h + 4)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Turns to the nearest creature and claws; jumps at fliers overhead. */
+    private void faceTrouble(World world) {
+        Player p = world.player;
+        Entity near = null;
+        double best = 90;
+        for (Entity e : world.entities) {
+            if (e instanceof Enemy && !e.dead && ((Enemy) e).warp <= 0) {
+                double d = Math.abs(e.centerX() - p.centerX()) + Math.abs(e.centerY() - p.centerY());
+                if (d < best) {
+                    best = d;
+                    near = e;
+                }
+            }
+        }
+        if (near == null) {
+            return;
+        }
+        double dx = near.centerX() - p.centerX(), dy = near.centerY() - p.centerY();
+        if (Math.signum(dx) != p.facing && Math.abs(dx) > 3) {
+            hold(dx < 0 ? LEFT : RIGHT, true);
+        }
+        if (Math.abs(dx) < 26 + world.run.stats.reach && Math.abs(dy) < 20) {
+            tap(Input.Button.CLAW);
+        } else if (dy < -18 && Math.abs(dx) < 24 && p.onGround) {
+            jump(Level.cell(p.centerX()));
+            tap(Input.Button.CLAW);
+        }
+    }
+
+    /** The final stage: keep near the dog, hop its barks and charges, claw it. */
+    private void fightTheDog(World world) {
+        Player p = world.player;
+        Boss dog = world.boss;
+        if (dog == null || dog.dead) {
+            return;
+        }
+        double dx = dog.centerX() - p.centerX();
+        boolean danger = false;
+        for (Entity e : world.entities) {
+            if (e instanceof Things.Bark && Math.abs(e.centerX() - p.centerX()) < 40
+                    && Math.signum(p.centerX() - e.centerX()) == e.facing) {
+                danger = true;
+            }
+        }
+        if (dog instanceof Boss.Dog && ((Boss.Dog) dog).move == Boss.Dog.CHARGE && Math.abs(dx) < 70) {
+            danger = true;
+        }
+        if (danger && p.onGround) {
+            in.set(JUMP, true);
+        } else if (p.onGround) {
+            hold(JUMP, false);
+        }
+        if (Math.abs(dx) > 22) {
+            hold(dx < 0 ? LEFT : RIGHT, true);
+        } else {
+            if (Math.signum(dx) != p.facing) {
+                hold(dx < 0 ? LEFT : RIGHT, true);
+            }
+            tap(Input.Button.CLAW);
         }
     }
 

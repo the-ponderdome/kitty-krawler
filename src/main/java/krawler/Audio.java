@@ -125,6 +125,51 @@ final class Audio {
             case FLAP -> hiss("bandpass", 600, t, 0.12, 0.18);
             case LEDGE -> hiss("lowpass", 1200, t, 0.04, 0.15);
             case ROCK -> hiss("lowpass", 300, t, 0.35, 0.35);
+            case CHEST -> {
+                hiss("lowpass", 900, t, 0.08, 0.3);
+                tone("triangle", 523, 523, t + 0.05, 0.08, 0.1);
+                tone("triangle", 784, 784, t + 0.12, 0.14, 0.1);
+            }
+            case ITEM -> {
+                tone("square", 660, 660, t, 0.07, 0.06);
+                tone("square", 880, 880, t + 0.07, 0.07, 0.06);
+                tone("square", 1320, 1320, t + 0.14, 0.18, 0.06);
+            }
+            case NOPE -> tone("square", 180, 140, t, 0.14, 0.07);
+            case LEVEL -> {
+                tone("triangle", 523, 523, t, 0.08, 0.12);
+                tone("triangle", 659, 659, t + 0.08, 0.08, 0.12);
+                tone("triangle", 784, 784, t + 0.16, 0.08, 0.12);
+                tone("triangle", 1047, 1047, t + 0.24, 0.25, 0.12);
+            }
+            case WAKE -> {
+                tone("sawtooth", 110, 220, t, 0.6, 0.08);
+                tone("triangle", 220, 440, t + 0.1, 0.6, 0.08);
+            }
+            case ZAP -> {
+                hiss("highpass", 4000, t, 0.06, 0.15);
+                tone("square", 1800, 600, t, 0.06, 0.03);
+            }
+            case CHARGED -> {
+                tone("triangle", 392, 392, t, 0.12, 0.12);
+                tone("triangle", 523, 523, t + 0.12, 0.12, 0.12);
+                tone("triangle", 659, 659, t + 0.24, 0.12, 0.12);
+                tone("triangle", 784, 784, t + 0.36, 0.4, 0.12);
+            }
+            case ROAR -> {
+                tone("sawtooth", 140, 60, t, 0.7, 0.14);
+                hiss("lowpass", 400, t, 0.6, 0.3);
+            }
+            case BARK -> {
+                tone("square", 320, 160, t, 0.09, 0.1);
+                tone("square", 300, 150, t + 0.12, 0.1, 0.1);
+            }
+            case SPAWN -> hiss("bandpass", 500, t, 0.25, 0.12);
+            case BLOCK -> tone("triangle", 1500, 1500, t, 0.05, 0.08);
+            case LIFE -> {
+                tone("sine", 440, 880, t, 0.3, 0.15);
+                tone("sine", 660, 1320, t + 0.15, 0.4, 0.12);
+            }
             default -> { }
         }
     }
