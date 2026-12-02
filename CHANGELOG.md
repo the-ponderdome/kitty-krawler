@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The game has a public link to share: https://the-ponderdome.github.io/kitty-krawler-play/
 - A CONTROLS screen, from the title screen or the pause screen (press Jump): change the keys (up to three per action) and the gamepad button for every action, with swaps when a key is taken and a reset to the defaults. The controls are saved in the browser, and the title screen and every hint show the keys as they are set.
 
 - Risk of Rain 2 style runs. A run clock and a difficulty that climbs with every minute and every stage (Very easy up to HAHAHAHA, shown as a bar): creatures get tougher, arrive more often, and chests cost more, so speed matters.
