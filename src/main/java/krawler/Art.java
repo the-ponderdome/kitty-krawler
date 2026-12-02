@@ -368,15 +368,6 @@ final class Art {
         "....ggg.....",
     };
 
-    static final String[] HEART = {
-        ".RR.RR.",
-        "RWRRRRr",
-        "RRRRRRr",
-        ".RRRRr.",
-        "..RRr..",
-        "...r...",
-    };
-
     static final String[] SKULL = {
         ".WWWWW.",
         "WWWWWWW",
@@ -404,6 +395,161 @@ final class Art {
         "..b.",
         "..b.",
         "bbbb",
+    };
+
+    // ---------------------------------------------------------------- chests and the lucky cat
+
+    static final String[] CHEST = {
+        "..bbbbbbbbbb..",
+        ".bBBBBBBBBBBb.",
+        "bBTBBBBBBBBBBb",
+        "bbbbbbYYbbbbbb",
+        "bBBBBbyybBBBBb",
+        "bBBBBBbbBBBBBb",
+        "bBBBBBBBBBBBBb",
+        "bBTBBBBBBBBBBb",
+        "bBBBBBBBBBBBBb",
+        "bbbbbbbbbbbbbb",
+    };
+
+    static final String[] CHEST_OPEN = {
+        "..bbbbbbbbbb..",
+        ".bBBBBBBBBBBb.",
+        ".bbbbbbbbbbbb.",
+        "bKKKKKKKKKKKKb",
+        "bBBBBBBBBBBBBb",
+        "bBBBBBBBBBBBBb",
+        "bBBBBBBBBBBBBb",
+        "bBTBBBBBBBBBBb",
+        "bBBBBBBBBBBBBb",
+        "bbbbbbbbbbbbbb",
+    };
+
+    static final String[] BIG_CHEST = {
+        "...bbbbbbbbbbbb...",
+        "..bBBBBBBBBBBBBb..",
+        ".bBBGBBBBBBBBGBBb.",
+        "bBTBGBBBBBBBBGBBBb",
+        "bbbbgbbbYYbbbgbbbb",
+        "bBBBGBBbyybBBGBBBb",
+        "bBBBGBBBbbBBBGBBBb",
+        "bBBBGBBBBBBBBGBBBb",
+        "bBTBGBBBBBBBBGBBBb",
+        "bBBBGBBBBBBBBGBBBb",
+        "bBBBGBBBBBBBBGBBBb",
+        "bBBBgBBBBBBBBgBBBb",
+        "bbbbbbbbbbbbbbbbbb",
+    };
+
+    static final String[] BIG_CHEST_OPEN = {
+        "...bbbbbbbbbbbb...",
+        "..bBBBBBBBBBBBBb..",
+        ".bBBGBBBBBBBBGBBb.",
+        ".bbbgbbbbbbbbgbbb.",
+        "bKKKKKKKKKKKKKKKKb",
+        "bBBBGBBBBBBBBGBBBb",
+        "bBBBGBBBBBBBBGBBBb",
+        "bBBBGBBBBBBBBGBBBb",
+        "bBTBGBBBBBBBBGBBBb",
+        "bBBBGBBBBBBBBGBBBb",
+        "bBBBGBBBBBBBBGBBBb",
+        "bBBBgBBBBBBBBgBBBb",
+        "bbbbbbbbbbbbbbbbbb",
+    };
+
+    static final String[] GOLD_CHEST = {
+        "..yyyyyyyyyyyy..",
+        ".yYYYYYYYYYYYYy.",
+        "yYWYYYYYYYYYYYYy",
+        "yyyyyyyRRyyyyyyy",
+        "yYYYYYyrryYYYYYy",
+        "yYYYYYYyyYYYYYYy",
+        "yYYYYYYYYYYYYYYy",
+        "yYWYYYYYYYYYYYYy",
+        "yYYYYYYYYYYYYYYy",
+        "yYYYYYYYYYYYYYYy",
+        "yYYYYYYYYYYYYYYy",
+        "yyyyyyyyyyyyyyyy",
+    };
+
+    static final String[] GOLD_CHEST_OPEN = {
+        "..yyyyyyyyyyyy..",
+        ".yYYYYYYYYYYYYy.",
+        ".yyyyyyyyyyyyyy.",
+        "yKKKKKKKKKKKKKKy",
+        "yYYYYYYYYYYYYYYy",
+        "yYYYYYYYYYYYYYYy",
+        "yYYYYYYYYYYYYYYy",
+        "yYWYYYYYYYYYYYYy",
+        "yYYYYYYYYYYYYYYy",
+        "yYYYYYYYYYYYYYYy",
+        "yYYYYYYYYYYYYYYy",
+        "yyyyyyyyyyyyyyyy",
+    };
+
+    /** A beckoning lucky cat on a little stand. */
+    static final String[] LUCKY_CAT = {
+        ".........WW.",
+        "........WWWW",
+        "..W...W.WWWW",
+        ".WpW.WpW.WW.",
+        ".WWWWWWW.W..",
+        ".WKWWWKWWW..",
+        ".WWWpWWWW...",
+        ".WWWWWWWW...",
+        "..RRRRRR....",
+        "..WWYYWWW...",
+        ".WWWYyWWWW..",
+        ".WWWWWWWWW..",
+        ".WWWWWWWWW..",
+        "..WWWWWWW...",
+        "tttttttttttt",
+        "tTTTTTTTTTTt",
+    };
+
+    // ---------------------------------------------------------------- the big dog, drawn at double size
+
+    static final String[] DOG_A = {
+        "...........bb....",
+        "...........bBBBB.",
+        "t..........bBKBBB",
+        ".t.........bBBBBK",
+        "..tBBBBBBBBRBBBB.",
+        "..BBBBBBBBBRYBB..",
+        "..BBBBBBBBBBBBB..",
+        "..BBBBBBBBBBBBB..",
+        "..BBBTTTTTTTBBB..",
+        "...BB.....BB.....",
+        "...bb.....bb.....",
+    };
+
+    static final String[] DOG_B = {
+        "...........bb....",
+        "...........bBBBB.",
+        "t..........bBKBBB",
+        ".t.........bBBBBK",
+        "..tBBBBBBBBRBBBB.",
+        "..BBBBBBBBBRYBB..",
+        "..BBBBBBBBBBBBB..",
+        "..BBBBBBBBBBBBB..",
+        "..BBBTTTTTTTBBB..",
+        "..BB.......BB....",
+        "..bb.......bb....",
+    };
+
+    /** Mouth open: barking. */
+    static final String[] DOG_BARK = {
+        "...........bb....",
+        "...........bBBBB.",
+        "t..........bBKBBB",
+        ".t.........bBBBBK",
+        "..tBBBBBBBBRBBK..",
+        "..BBBBBBBBBRYBBRR",
+        "..BBBBBBBBBBBBB..",
+        "..BBBBBBBBBBBBB..",
+        "..BBBTTTTTTTBBB..",
+        "...BB.....BB.....",
+        "...bb.....bb.....",
     };
 
     /** The fixed colors used by everything but the cats and the cave itself. */

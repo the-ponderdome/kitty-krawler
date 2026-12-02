@@ -16,7 +16,12 @@ enum Theme {
             new int[] {0x6d8fb3, 0x4a6890, 0x9cc0de, 0x2a3c5c}, 0x8aa4c0, 0xd8ecff,
             0x17223a, 0x111a2d, 0xb8e4f4, 0xffffff,
             new Spawn.Kind[] {Spawn.Kind.MOUSE, Spawn.Kind.FROG, Spawn.Kind.SNAKE},
-            new Spawn.Kind[] {Spawn.Kind.BAT, Spawn.Kind.BAT, Spawn.Kind.SPIDER});
+            new Spawn.Kind[] {Spawn.Kind.BAT, Spawn.Kind.BAT, Spawn.Kind.SPIDER}),
+    DOGHOUSE("THE DOG HOUSE", 0.5, 1.0,
+            new int[] {0x8a4a30, 0x6a3422, 0xa86a44, 0x3a1a12}, 0x8a7a70, 0xb8a898,
+            0x3a2418, 0x2a1810, 0xb88a4a, 0xd8b070,
+            new Spawn.Kind[] {Spawn.Kind.MOUSE},
+            new Spawn.Kind[] {Spawn.Kind.BAT});
 
     final String title;
     /** How dark the unlit cave is, from 0 (bright) to 1 (black). */
@@ -48,9 +53,8 @@ enum Theme {
         this.ceiling = ceiling;
     }
 
-    /** Two stages per theme: 1-1 and 1-2 in the mines, 2-x in the jungle, 3-x on the ice. */
+    /** The caves loop mines, jungle, ice, and again; the final stage is the dog house. */
     static Theme forStage(int stage) {
-        Theme[] all = values();
-        return all[Math.min(all.length - 1, stage / 2)];
+        return stage >= Run.FINAL ? DOGHOUSE : values()[stage % 3];
     }
 }

@@ -26,10 +26,12 @@ final class Renderer {
     /** [cat][pose] -> right, left, white right, white left. */
     private final HTMLCanvasElement[][][] cats = new HTMLCanvasElement[2][CAT_POSES.length][];
     private final HTMLCanvasElement[] mouseA, mouseB, snakeA, snakeB, batA, batB, batSleep, spiderA, spiderB,
-            frogSit, frogJump, gold, bigGold, pot, crate, yarn, yarnBag, ropePile, arrow, rock, heart, skull,
+            frogSit, frogJump, gold, bigGold, pot, crate, yarn, yarnBag, ropePile, arrow, rock, skull,
             coin, torch;
     private final HTMLCanvasElement[][] gems = new HTMLCanvasElement[3][];
-    private final HTMLCanvasElement heartEmpty;
+    private final HTMLCanvasElement[] chest, chestOpen, bigChest, bigChestOpen, goldChest, goldChestOpen, luckyCat,
+            ratA, ratB, toadSit, toadJump, frostA, frostB, dogA, dogB, dogBark;
+    final Hud hud;
 
     private Terrain terrain;
     private Terrain titleCave;
@@ -67,11 +69,32 @@ final class Renderer {
         ropePile = Painter.sprite(Art.ROPE_PILE, Painter.FIXED);
         arrow = Painter.sprite(Art.ARROW, Painter.FIXED);
         rock = Painter.sprite(Art.ROCK, Painter.FIXED);
-        heart = Painter.sprite(Art.HEART, Painter.FIXED);
         skull = Painter.sprite(Art.SKULL, Painter.FIXED);
         coin = Painter.sprite(Art.COIN, Painter.FIXED);
         torch = Painter.sprite(Art.TORCH, Painter.FIXED);
-        heartEmpty = Painter.paint(Art.HEART, (c, x, y) -> c == '.' ? -1 : 0x3a2a34, false, false);
+        chest = Painter.sprite(Art.CHEST, Painter.FIXED);
+        chestOpen = Painter.sprite(Art.CHEST_OPEN, Painter.FIXED);
+        bigChest = Painter.sprite(Art.BIG_CHEST, Painter.FIXED);
+        bigChestOpen = Painter.sprite(Art.BIG_CHEST_OPEN, Painter.FIXED);
+        goldChest = Painter.sprite(Art.GOLD_CHEST, Painter.FIXED);
+        goldChestOpen = Painter.sprite(Art.GOLD_CHEST_OPEN, Painter.FIXED);
+        luckyCat = Painter.sprite(Art.LUCKY_CAT, Painter.FIXED);
+        // The cat flap bosses are their biome's creatures grown huge, in their own colors.
+        Painter.Colors rat = (c, x, y) -> c == 'G' ? 0x6a6272 : c == 'g' ? 0x3a3442 : c == 'K' ? 0xff3a3a : Art.color(c);
+        ratA = Painter.sprite(Art.MOUSE_A, rat);
+        ratB = Painter.sprite(Art.MOUSE_B, rat);
+        Painter.Colors toad = (c, x, y) -> c == 'U' ? 0x7a8a3a : c == 'u' ? 0x34401a : c == 'Y' ? 0xd8c070 : Art.color(c);
+        toadSit = Painter.sprite(Art.FROG_SIT, toad);
+        toadJump = Painter.sprite(Art.FROG_JUMP, toad);
+        Painter.Colors frost = (c, x, y) -> c == 'P' ? 0x9cd0ec : c == 'p' ? 0xe8f6ff : c == 'R' ? 0x2a5ad8 : Art.color(c);
+        frostA = Painter.sprite(Art.BAT_A, frost);
+        frostB = Painter.sprite(Art.BAT_B, frost);
+        Painter.Colors dog = (c, x, y) -> c == 'B' ? 0xc8904e : c == 'b' ? 0x6a4020 : c == 'T' ? 0xf0d8b0 : Art.color(c);
+        dogA = Painter.sprite(Art.DOG_A, dog);
+        dogB = Painter.sprite(Art.DOG_B, dog);
+        dogBark = Painter.sprite(Art.DOG_BARK, dog);
+        hud = new Hud(g, new HTMLCanvasElement[] {cats[0][STAND][0], cats[1][STAND][0]}, yarn[0], ropePile[0], coin[0],
+                skull[0]);
         int[][] gemColors = {{0x44d878, 0x1e7a44}, {0x5a9cff, 0x2448a8}, {0xff5a6a, 0x9a1e30}};
         for (int i = 0; i < 3; i++) {
             int[] gc = gemColors[i];
@@ -83,29 +106,29 @@ final class Renderer {
 
     void draw(Game game, double dt) {
         time += dt;
+        hud.tick(dt);
         switch (game.screen) {
             case TITLE -> drawTitle();
             case SELECT -> drawSelect(game);
             case PLAY -> {
                 drawWorld(game.world, dt);
-                drawHud(game.world);
+                hud.drawPlay(game.world, true);
                 if (game.paused) {
-                    drawPause();
+                    hud.drawPause(game);
                 }
             }
             case CLEARED -> {
                 drawWorld(game.world, dt);
-                drawHud(game.world);
-                drawCleared(game);
+                hud.drawPlay(game.world, false);
+                hud.drawCleared(game);
             }
             case DEAD -> {
                 drawWorld(game.world, dt);
-                drawHud(game.world);
-                drawDead(game);
+                hud.drawSummary(game, false);
             }
             case WON -> {
                 drawWorld(game.world, dt);
-                drawWon(game);
+                hud.drawSummary(game, true);
             }
         }
     }
@@ -129,8 +152,10 @@ final class Renderer {
         for (int[] t : terrain.torches) {
             drawTorch(t[0] - cx, t[1] - cy);
         }
-        drawDoor(level.entryX * T - cx, level.entryY * T - cy, false, level.theme);
-        drawDoor(level.exitX * T - cx, level.exitY * T - cy, true, level.theme);
+        drawDoor(level.entryX * T - cx, level.entryY * T - cy, level.theme);
+        if (world.flap != null) {
+            drawFlap(world, level.exitX * T - cx, level.exitY * T - cy);
+        }
         blit(terrain.tiles, cx, cy);
         drawRopes(level, cx, cy);
         for (Entity e : world.entities) {
@@ -144,6 +169,11 @@ final class Renderer {
         }
         g.setGlobalAlpha(1);
         drawLight(world, cx, cy);
+        if (world.flap != null && world.flap.charging()) {
+            drawZone(world, cx, cy);
+        }
+        drawZaps(world, cx, cy);
+        drawPrompts(world, cx, cy);
         for (World.Text t : world.texts) {
             g.setGlobalAlpha(Math.min(1, t.life * 2));
             PixelFont.centered(g, t.text, (int) (t.x - cx), (int) (t.y - cy) - 8, 1, css(t.color));
@@ -192,25 +222,157 @@ final class Renderer {
         rect(g, 0xfff2a0, x, y - 3, 1, 1);
     }
 
-    /** A wooden door set in a stone arch, two tiles tall; the exit glows a little. */
-    private void drawDoor(int x, int y, boolean exit, Theme theme) {
+    /** The way in: a shut wooden door set in a stone arch, two tiles tall. */
+    private void drawDoor(int x, int y, Theme theme) {
         int top = y - T;
         int frame = Painter.mix(theme.stone, 0, 0.25);
         rect(g, frame, x - 2, top - 2, T + 4, 2 * T + 2);
         rect(g, theme.stoneLight, x - 2, top - 2, T + 4, 1);
         rect(g, 0x0b0a10, x + 1, top + 1, T - 2, 2 * T - 1);
-        if (exit) {
-            // An open door with warm light spilling out.
-            double pulse = 0.5 + 0.5 * Math.sin(time * 3);
-            rect(g, Painter.mix(0x5a3010, 0xa86020, pulse), x + 3, top + 4, T - 6, 2 * T - 4);
-            rect(g, 0x6e4220, x + 1, top + 1, 2, 2 * T - 1);
-            PixelFont.centered(g, "EXIT", x + T / 2, top - 11, 1, "#ffd24a");
+        rect(g, 0x6e4220, x + 2, top + 2, T - 4, 2 * T - 2);
+        for (int i = 0; i < 3; i++) {
+            rect(g, 0x4a2a14, x + 2 + i * 4, top + 2, 1, 2 * T - 2);
+        }
+        rect(g, 0xffd24a, x + T - 6, top + T, 2, 2);
+    }
+
+    /**
+     * The cat flap: a round-topped stone arch with a little swinging flap low down. Asleep it
+     * glows faintly; charging, its rim pulses gold; open, the flap swings up on warm light.
+     */
+    private void drawFlap(World world, int x, int y) {
+        Objective flap = world.flap;
+        int top = y - T;
+        int stone = Painter.mix(world.level.theme.stone, 0, 0.15);
+        int rim = flap.open() ? 0x8fdc5a : flap.charging() ? Painter.mix(0xb88a1e, 0xffd24a, 0.5 + 0.5 * Math.sin(time * 6))
+                : Painter.mix(0x6a5a8a, 0xa08ad0, 0.5 + 0.5 * Math.sin(time * 2));
+        rect(g, stone, x - 3, top + 2, T + 6, 2 * T - 2);
+        rect(g, stone, x - 1, top - 1, T + 2, 4);
+        rect(g, rim, x - 1, top + 1, T + 2, 1);
+        rect(g, rim, x - 3, top + 3, 2, 2 * T - 3);
+        rect(g, rim, x + T + 1, top + 3, 2, 2 * T - 3);
+        rect(g, 0x0b0a10, x + 1, top + 3, T - 2, 2 * T - 3);
+        // A paw print carved over the flap.
+        int paw = flap.open() ? 0xc8f0a0 : rim;
+        rect(g, paw, x + 6, top + 8, 4, 3);
+        rect(g, paw, x + 4, top + 5, 2, 2);
+        rect(g, paw, x + 7, top + 4, 2, 2);
+        rect(g, paw, x + 10, top + 5, 2, 2);
+        int fy = y + 2, fh = T - 3;
+        if (flap.open()) {
+            double pulse = 0.5 + 0.5 * Math.sin(time * 4);
+            rect(g, Painter.mix(0xffb84a, 0xfff2a0, pulse), x + 3, fy, T - 6, fh);
+            rect(g, 0x8a6a3e, x + 2, fy - 4, T - 4, 3);
         } else {
-            rect(g, 0x6e4220, x + 2, top + 2, T - 4, 2 * T - 2);
-            for (int i = 0; i < 3; i++) {
-                rect(g, 0x4a2a14, x + 2 + i * 4, top + 2, 1, 2 * T - 2);
+            double swing = flap.charging() ? Math.sin(time * 9) * 1 : 0;
+            rect(g, 0x8a6a3e, x + 2, fy, T - 4, fh);
+            rect(g, 0xb08a5a, x + 3, fy + 1 + (int) Math.round(swing), T - 6, 2);
+            rect(g, 0x5a3a1e, x + 2, fy, T - 4, 1);
+        }
+        if (flap.charging()) {
+            String percent = (int) (flap.charge * 100) + "%";
+            PixelFont.centered(g, percent, x + T / 2, top - 11, 1, "#ffd24a");
+        }
+    }
+
+    /** The ring the cat must stay inside while the flap charges. */
+    private void drawZone(World world, int cx, int cy) {
+        double fx = world.flapX() - cx, fy = world.flapY() - cy;
+        boolean inside = world.catNearFlap();
+        int color = inside ? 0xffd24a : 0xff5a5a;
+        g.setGlobalAlpha(0.85);
+        int dots = 72;
+        for (int i = 0; i < dots; i++) {
+            if ((i + (int) (time * 8)) % 3 == 0) {
+                continue;
             }
-            rect(g, 0xffd24a, x + T - 6, top + T, 2, 2);
+            double a = i * Math.PI * 2 / dots;
+            rect(g, color, Math.round(fx + Math.cos(a) * Objective.RADIUS), Math.round(fy + Math.sin(a) * Objective.RADIUS), 2, 2);
+        }
+        g.setGlobalAlpha(0.06);
+        g.setFillStyle(css(color));
+        g.beginPath();
+        g.arc(fx, fy, Objective.RADIUS, 0, Math.PI * 2);
+        g.fill();
+        g.setGlobalAlpha(1);
+    }
+
+    /** An arrow at the edge of the screen toward something out of view. */
+    private void pointAt(double x, double y, int color) {
+        double left = 8, right = W - 8, top = 44, bottom = H - 24;
+        if (x > 0 && x < W && y > 20 && y < H) {
+            return;
+        }
+        double mx = W / 2.0, my = H / 2.0, dx = x - mx, dy = y - my;
+        double t = Math.min(dx > 0 ? (right - mx) / dx : dx < 0 ? (left - mx) / dx : 1e9,
+                dy > 0 ? (bottom - my) / dy : dy < 0 ? (top - my) / dy : 1e9);
+        double px = mx + dx * t, py = my + dy * t, length = Math.sqrt(dx * dx + dy * dy);
+        double ux = dx / length, uy = dy / length;
+        double pulse = 1 + 0.25 * Math.sin(time * 8);
+        g.setFillStyle(css(color));
+        g.beginPath();
+        g.moveTo(px + ux * 5 * pulse, py + uy * 5 * pulse);
+        g.lineTo(px - ux * 3 - uy * 4, py - uy * 3 + ux * 4);
+        g.lineTo(px - ux * 3 + uy * 4, py - uy * 3 - ux * 4);
+        g.closePath();
+        g.fill();
+    }
+
+    /** Chain lightning: a jagged bolt between two points. */
+    private void drawZaps(World world, int cx, int cy) {
+        for (double[] z : world.zaps) {
+            double x0 = z[0] - cx, y0 = z[1] - cy, x1 = z[2] - cx, y1 = z[3] - cy;
+            double px = x0, py = y0;
+            for (int i = 1; i <= 5; i++) {
+                double t = i / 5.0;
+                double nx = x0 + (x1 - x0) * t + (i < 5 ? (Math.random() - 0.5) * 8 : 0);
+                double ny = y0 + (y1 - y0) * t + (i < 5 ? (Math.random() - 0.5) * 8 : 0);
+                line(px, py, nx, ny, 0x8ad8ff);
+                px = nx;
+                py = ny;
+            }
+        }
+    }
+
+    private void line(double x0, double y0, double x1, double y1, int color) {
+        int steps = (int) Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)) + 1;
+        for (int i = 0; i <= steps; i++) {
+            double t = (double) i / steps;
+            rect(g, i % 3 == 0 ? 0xffffff : color, Math.round(x0 + (x1 - x0) * t), Math.round(y0 + (y1 - y0) * t), 1, 1);
+        }
+    }
+
+    /** Prices over chests and what Up will do at the cat flap, when the cat is close. */
+    private void drawPrompts(World world, int cx, int cy) {
+        Player p = world.player;
+        if (p.dead()) {
+            return;
+        }
+        if (world.bossAlive() && world.boss.warp <= 0) {
+            pointAt(world.boss.centerX() - cx, world.boss.centerY() - cy, 0xff5a5a);
+        }
+        if (world.flap != null && world.flap.state != Objective.State.IDLE && !world.catNearFlap()) {
+            pointAt(world.flapX() - cx, world.flapY() - cy, world.flap.open() ? 0x8fdc5a : 0xffd24a);
+        }
+        for (Entity e : world.entities) {
+            if (e instanceof Things.Chest && !((Things.Chest) e).open) {
+                Things.Chest chest = (Things.Chest) e;
+                double dx = e.centerX() - p.centerX(), dy = e.centerY() - p.centerY();
+                if (dx * dx + dy * dy < 56 * 56) {
+                    boolean afford = world.run.gold >= chest.price;
+                    PixelFont.centered(g, "$" + chest.price, (int) Math.round(e.centerX() - cx), (int) Math.round(e.y - cy) - 10,
+                            1, afford ? "#ffd24a" : "#ff6a6a");
+                }
+            }
+        }
+        if (world.flap != null) {
+            double dx = world.flapX() - p.centerX(), dy = world.flapY() - p.centerY();
+            String prompt = world.flap.state == Objective.State.IDLE ? "UP: WAKE THE CAT FLAP"
+                    : world.flap.open() ? "UP: GO THROUGH" : null;
+            if (prompt != null && dx * dx + dy * dy < 48 * 48) {
+                PixelFont.centered(g, prompt, (int) Math.round(world.flapX() - cx), (int) Math.round(world.flapY() - cy) - 30, 1,
+                        "#f3ede4");
+            }
         }
     }
 
@@ -242,7 +404,12 @@ final class Renderer {
         }
         HTMLCanvasElement[] art;
         boolean hanging = false;
+        int scale = 1;
         double fast = e.anim * 10;
+        if (e instanceof Enemy && ((Enemy) e).warp > 0) {
+            // Appearing: a flickering shadow.
+            g.setGlobalAlpha((int) (time * 20) % 2 == 0 ? 0.25 : 0.55);
+        }
         switch (e.kind) {
             case MOUSE -> art = (int) fast % 2 == 0 ? mouseA : mouseB;
             case SNAKE -> art = (int) (e.anim * 3) % 2 == 0 ? snakeA : snakeB;
@@ -273,15 +440,71 @@ final class Renderer {
             case GEM -> art = gems[((Things.Pickup) e).color];
             case BOMB_BAG -> art = yarnBag;
             case ROPE_PILE -> art = ropePile;
+            case RAT_KING -> {
+                art = (int) (e.anim * 8) % 2 == 0 ? ratA : ratB;
+                scale = 2;
+            }
+            case TOAD -> {
+                art = e.onGround ? toadSit : toadJump;
+                scale = 2;
+            }
+            case FROST_BAT -> {
+                art = (int) (e.anim * 8) % 2 == 0 ? frostA : frostB;
+                scale = 2;
+            }
+            case DOG -> {
+                Boss.Dog d = (Boss.Dog) e;
+                art = d.move == Boss.Dog.BARK ? dogBark : Math.abs(e.vx) > 5 && (int) (e.anim * 6) % 2 == 0 ? dogB : dogA;
+                scale = 2;
+            }
+            case CHEST -> {
+                Things.Chest c = (Things.Chest) e;
+                art = switch (c.type) {
+                    case LARGE -> c.open ? bigChestOpen : bigChest;
+                    case RARE -> c.open ? goldChestOpen : goldChest;
+                    case SHRINE -> luckyCat;
+                    default -> c.open ? chestOpen : chest;
+                };
+            }
+            case ITEM -> {
+                drawItem((Things.ItemDrop) e, cx, cy);
+                return;
+            }
+            case BARK -> {
+                drawBark(e, cx, cy);
+                return;
+            }
             default -> {
                 // A rope on its way up.
                 rect(g, 0xd8b47a, Math.round(e.x - cx), Math.round(e.y - cy), 3, 10);
                 return;
             }
         }
-        HTMLCanvasElement image = art[(e.facing < 0 ? 1 : 0) + (e.flash > 0 ? 2 : 0)];
-        int iw = image.getWidth(), ih = image.getHeight();
+        boolean winding = e instanceof Boss && ((Boss) e).windingUp();
+        boolean white = e.flash > 0 || winding && (int) (time * 16) % 2 == 0;
+        HTMLCanvasElement image = art[(e.facing < 0 ? 1 : 0) + (white ? 2 : 0)];
+        int iw = image.getWidth() * scale, ih = image.getHeight() * scale;
         double sx = e.centerX() - iw / 2.0, sy = hanging ? e.y : e.bottom() - ih;
+        if (e.kind == Entity.Kind.CHEST && ((Things.Chest) e).used < 0.3) {
+            sy -= Math.sin(((Things.Chest) e).used / 0.3 * Math.PI) * 3;
+        }
+        if (winding) {
+            sx += Math.sin(time * 70);
+        }
+        if (scale > 1) {
+            g.drawImage(image, Math.round(sx - cx), Math.round(sy - cy), iw, ih);
+            if (e.kind == Entity.Kind.RAT_KING) {
+                // His crown.
+                int kx = (int) Math.round(e.centerX() - cx) + (e.facing > 0 ? 4 : -10), ky = (int) Math.round(sy - cy) - 3;
+                rect(g, 0xffd24a, kx, ky + 2, 7, 3);
+                rect(g, 0xffd24a, kx, ky, 1, 2);
+                rect(g, 0xffd24a, kx + 3, ky - 1, 1, 3);
+                rect(g, 0xffd24a, kx + 6, ky, 1, 2);
+                rect(g, 0xe8394a, kx + 3, ky + 3, 1, 1);
+            }
+            g.setGlobalAlpha(1);
+            return;
+        }
         if (e.kind == Entity.Kind.ROCK && ((Things.FallingRock) e).shake > 0) {
             sx += Math.sin(time * 80);
         }
@@ -293,6 +516,34 @@ final class Renderer {
             rect(g, (int) (time * 20) % 2 == 0 ? 0xfff2a0 : 0xff6a2a, Math.round(sx + 5 - cx), Math.round(sy - 3 - cy), 2, 1);
         }
         g.drawImage(image, Math.round(sx - cx), Math.round(sy - cy));
+        g.setGlobalAlpha(1);
+    }
+
+    /** An item on the ground: its icon bobbing in a glow of its tier's color, under a beam of light. */
+    private void drawItem(Things.ItemDrop drop, int cx, int cy) {
+        int color = drop.item.tier.color;
+        int x = (int) Math.round(drop.centerX() - cx), y = (int) Math.round(drop.bottom() - cy);
+        double bob = Math.sin(drop.anim * 3) * 1.5;
+        g.setGlobalAlpha(0.22);
+        rect(g, color, x - 1, y - 60, 3, 52);
+        g.setGlobalAlpha(0.35 + 0.15 * Math.sin(drop.anim * 5));
+        rect(g, color, x - 8, (int) (y - 15 + bob), 16, 14);
+        g.setGlobalAlpha(1);
+        g.drawImage(hud.icon(drop.item), x - 6, (int) Math.round(y - 14 + bob));
+    }
+
+    /** The dog's bark: two rings of sound rolling along. */
+    private void drawBark(Entity e, int cx, int cy) {
+        int x = (int) Math.round(e.centerX() - cx), y = (int) Math.round(e.centerY() - cy);
+        for (int ring = 0; ring < 2; ring++) {
+            int r = 3 + ring * 3 + (int) (e.anim * 12) % 3;
+            int color = ring == 0 ? 0xffffff : 0xffd24a;
+            for (int i = -3; i <= 3; i++) {
+                double a = i * 0.35;
+                rect(g, color, x + (int) Math.round(Math.cos(a) * r) * e.facing - (e.facing < 0 ? 1 : 0),
+                        y + (int) Math.round(Math.sin(a) * r * 1.3), 2, 2);
+            }
+        }
     }
 
     private void drawCat(Player p, CatType cat, int cx, int cy) {
@@ -363,7 +614,10 @@ final class Renderer {
         lightAt(p.centerX() - cx, p.centerY() - cy, 112 + flicker);
         Level level = world.level;
         lightAt(level.entryX * T + 8 - cx, level.entryY * T - cy, 46 + flicker);
-        lightAt(level.exitX * T + 8 - cx, level.exitY * T - cy, 56 + flicker);
+        if (world.flap != null) {
+            double glow = world.flap.open() ? 84 : world.flap.charging() ? 64 + Math.sin(time * 6) * 6 : 40;
+            lightAt(level.exitX * T + 8 - cx, level.exitY * T - cy, glow + flicker);
+        }
         for (int[] t : terrain.torches) {
             lightAt(t[0] - cx, t[1] - cy, 58 + flicker);
         }
@@ -372,6 +626,10 @@ final class Renderer {
                 lightAt(e.centerX() - cx, e.centerY() - cy, 26 + flicker * 2);
             } else if (e.kind == Entity.Kind.GEM) {
                 lightAt(e.centerX() - cx, e.centerY() - cy, 14);
+            } else if (e.kind == Entity.Kind.ITEM) {
+                lightAt(e.centerX() - cx, e.centerY() - cy, 30);
+            } else if (e instanceof Boss) {
+                lightAt(e.centerX() - cx, e.centerY() - cy, 40);
             }
         }
         for (double[] f : world.flashes) {
@@ -393,116 +651,6 @@ final class Renderer {
             lg.arc(lx, ly, r * (1 - ring * 0.14), 0, Math.PI * 2);
             lg.fill();
         }
-    }
-
-    // ---------------------------------------------------------------- heads-up display
-
-    private void drawHud(World world) {
-        Run run = world.run;
-        rect(g, 0x0b0a10, 0, 0, W, 17);
-        g.setGlobalAlpha(0.5);
-        rect(g, 0x0b0a10, 0, 17, W, 1);
-        g.setGlobalAlpha(1);
-        // The cat's face, two pixels per pixel.
-        HTMLCanvasElement face = cats[run.cat.ordinal()][STAND][0];
-        g.drawImage(face, 8, 0, 8, 7, 3, 2, 16, 14);
-        PixelFont.shadowed(g, run.cat.name, 22, 2, 1, "#f3ede4");
-        int x = 22;
-        for (int i = 0; i < run.maxHearts; i++) {
-            g.drawImage(i < run.hearts ? heart[0] : heartEmpty, x + i * 8, 10);
-        }
-        x = 22 + Math.max(run.maxHearts * 8, PixelFont.width(run.cat.name, 1)) + 8;
-        g.drawImage(yarn[0], x, 5);
-        PixelFont.shadowed(g, String.valueOf(run.bombs), x + 11, 6, 1, "#ff8fb0");
-        x += 26;
-        g.drawImage(ropePile[0], x, 5);
-        PixelFont.shadowed(g, String.valueOf(run.ropes), x + 11, 6, 1, "#e0c890");
-        x += 26;
-        g.drawImage(coin[0], x, 6);
-        PixelFont.shadowed(g, String.valueOf(run.gold), x + 9, 6, 1, "#ffd24a");
-
-        String stage = run.stageName() + " " + world.level.theme.title;
-        PixelFont.shadowed(g, stage, W - 4 - PixelFont.width(stage, 1), 2, 1, "#c8c0b4");
-        String clock = Run.clock(run.time);
-        PixelFont.shadowed(g, clock, W - 4 - PixelFont.width(clock, 1), 10, 1, "#8a8478");
-        String seed = "SEED " + run.seedText();
-        g.setGlobalAlpha(0.7);
-        PixelFont.shadowed(g, seed, W - 3 - PixelFont.width(seed, 1), H - 9, 1, "#8a8478");
-        g.setGlobalAlpha(1);
-    }
-
-    private void panel(int x, int y, int w, int h) {
-        g.setGlobalAlpha(0.88);
-        rect(g, 0x0b0a10, x, y, w, h);
-        g.setGlobalAlpha(1);
-        rect(g, 0x5a4a3a, x, y, w, 1);
-        rect(g, 0x5a4a3a, x, y + h - 1, w, 1);
-        rect(g, 0x5a4a3a, x, y, 1, h);
-        rect(g, 0x5a4a3a, x + w - 1, y, 1, h);
-    }
-
-    private void drawPause() {
-        panel(W / 2 - 90, 56, 180, 96);
-        PixelFont.centered(g, "PAUSED", W / 2, 70, 2, "#ffd24a");
-        String[][] rows = {{"ESC", "KEEP GOING"}, {"R", "NEW RUN"}, {"T", "CHANGE CAT"}, {"M", "SOUND ON / OFF"}};
-        int y = 94;
-        for (String[] row : rows) {
-            PixelFont.shadowed(g, row[0], W / 2 - 70, y, 1, "#ffd24a");
-            PixelFont.shadowed(g, row[1], W / 2 - 30, y, 1, "#f3ede4");
-            y += 11;
-        }
-    }
-
-    private void drawCleared(Game game) {
-        Run run = game.run;
-        panel(W / 2 - 100, 46, 200, 112);
-        int done = run.stage - 1;
-        PixelFont.centered(g, Run.stageName(done) + " CLEARED!", W / 2, 56, 2, "#ffd24a");
-        PixelFont.centered(g, "GOLD FOUND  " + (run.gold - run.stageGold), W / 2, 82, 1, "#f3ede4");
-        PixelFont.centered(g, "STAGE TIME  " + Run.clock(run.time - run.stageTime), W / 2, 94, 1, "#f3ede4");
-        PixelFont.centered(g, "TOTAL GOLD  " + run.gold, W / 2, 106, 1, "#f3ede4");
-        Theme next = Theme.forStage(run.stage);
-        String note = "NEXT: " + run.stageName() + " " + next.title;
-        PixelFont.centered(g, note, W / 2, 122, 1, next != Theme.forStage(done) ? "#8fdc5a" : "#c8c0b4");
-        if ((int) (time * 2) % 2 == 0) {
-            PixelFont.centered(g, "PRESS JUMP", W / 2, 140, 1, "#8a8478");
-        }
-    }
-
-    private void drawDead(Game game) {
-        Run run = game.run;
-        double appear = Math.min(1, game.screenTime * 3);
-        g.setGlobalAlpha(appear);
-        panel(W / 2 - 110, 36, 220, 140);
-        g.drawImage(skull[0], W / 2 - 4, 44);
-        PixelFont.centered(g, run.cat.name + "'S RUN IS OVER", W / 2, 56, 1, "#ff8a8a");
-        PixelFont.centered(g, "KILLED BY " + run.cause, W / 2, 70, 1, "#f3ede4");
-        String depth = run.stageName() + " " + Theme.forStage(run.stage).title;
-        int y = 88;
-        String[][] rows = {
-            {"DEPTH", depth}, {"GOLD", String.valueOf(run.gold)}, {"TIME", Run.clock(run.time)},
-            {"KILLS", String.valueOf(run.kills)}, {"SEED", run.seedText()},
-        };
-        for (String[] row : rows) {
-            PixelFont.shadowed(g, row[0], W / 2 - 90, y, 1, "#8a8478");
-            PixelFont.shadowed(g, row[1], W / 2 + 90 - PixelFont.width(row[1], 1), y, 1, "#ffd24a");
-            y += 11;
-        }
-        PixelFont.centered(g, "JUMP OR R: NEW RUN NOW", W / 2, y + 6, 1, (int) (time * 2) % 2 == 0 ? "#f3ede4" : "#c8c0b4");
-        PixelFont.centered(g, "T: CHANGE CAT", W / 2, y + 18, 1, "#8a8478");
-        g.setGlobalAlpha(1);
-    }
-
-    private void drawWon(Game game) {
-        Run run = game.run;
-        panel(W / 2 - 110, 40, 220, 130);
-        PixelFont.centered(g, "YOU ESCAPED!", W / 2, 52, 2, "#ffd24a");
-        PixelFont.centered(g, run.cat.name + " MADE IT OUT OF THE CAVES", W / 2, 76, 1, "#f3ede4");
-        PixelFont.centered(g, "GOLD  " + run.gold, W / 2, 96, 1, "#ffd24a");
-        PixelFont.centered(g, "TIME  " + Run.clock(run.time), W / 2, 108, 1, "#f3ede4");
-        PixelFont.centered(g, "KILLS " + run.kills, W / 2, 120, 1, "#f3ede4");
-        PixelFont.centered(g, "SEED  " + run.seedText(), W / 2, 132, 1, "#8a8478");
-        PixelFont.centered(g, "PRESS JUMP", W / 2, 152, 1, "#c8c0b4");
     }
 
     // ---------------------------------------------------------------- title and cat select
@@ -543,7 +691,7 @@ final class Renderer {
 
         String[][] keys = {
             {"MOVE", "ARROWS / WASD"}, {"JUMP", "Z / K / SPACE"}, {"CLAW", "X / J"},
-            {"YARN BOMB", "C / L"}, {"ROPE", "V / I"}, {"DOOR, CLIMB", "UP"},
+            {"YARN BOMB", "C / L"}, {"ROPE", "V / I"}, {"CHEST, FLAP, CLIMB", "UP"},
             {"LOOK", "HOLD UP / DOWN"}, {"PAUSE", "ESC"}, {"NEW RUN, SOUND", "R, M"},
         };
         int y = 70;
@@ -566,7 +714,7 @@ final class Renderer {
             CatType cat = all[i];
             boolean chosen = game.choice == i;
             int px = i == 0 ? 24 : W / 2 + 8, pw = W / 2 - 32, py = 36, ph = 150;
-            panel(px, py, pw, ph);
+            hud.panel(px, py, pw, ph, 0x5a4a3a);
             if (chosen) {
                 rect(g, 0xffd24a, px, py, pw, 2);
                 rect(g, 0xffd24a, px, py + ph - 2, pw, 2);
@@ -580,10 +728,10 @@ final class Renderer {
             PixelFont.centered(g, cat.coat, cxm, py + 82, 1, "#e0c890");
             PixelFont.centered(g, cat.blurb, cxm, py + 92, 1, "#f3ede4");
             int sy = py + 106;
-            stat("HEARTS", cat.hearts, 6, px + 10, sy, pw - 20);
+            stat("HEALTH", (int) Math.round(cat.health / 25), 6, px + 10, sy, pw - 20);
             stat("SPEED", (int) Math.round((cat.speed - 60) / 8), 6, px + 10, sy + 10, pw - 20);
             stat("JUMP", (int) Math.round((cat.jumpHeight - 28) / 4), 6, px + 10, sy + 20, pw - 20);
-            stat("CLAWS", cat.claw * 3, 6, px + 10, sy + 30, pw - 20);
+            stat("CLAWS", (int) Math.round(cat.claw / 4), 6, px + 10, sy + 30, pw - 20);
         }
         PixelFont.centered(g, "LEFT / RIGHT TO CHOOSE   JUMP TO DIVE IN", W / 2, H - 14, 1,
                 (int) (time * 2) % 2 == 0 ? "#f3ede4" : "#c8c0b4");

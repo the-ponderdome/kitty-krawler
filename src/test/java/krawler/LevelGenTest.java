@@ -13,7 +13,7 @@ class LevelGenTest {
         LevelGen.fallbacks = 0;
         int stages = 0;
         for (long seed = 0; seed < 1500; seed++) {
-            for (int stage = 0; stage < Run.STAGES; stage += 1 + (int) (seed % 2)) {
+            for (int stage = 0; stage < Run.FINAL; stage += 1 + (int) (seed % 2)) {
                 Level level = LevelGen.generate(seed * 7 + 3, stage);
                 stages++;
                 assertTrue(Reach.canReach(level, level.entryX, level.entryY, level.exitX, level.exitY),
@@ -27,14 +27,14 @@ class LevelGenTest {
     @Test
     void doorsStandOnTheFloorWithRoomAbove() {
         for (long seed = 0; seed < 300; seed++) {
-            Level level = LevelGen.generate(seed, (int) (seed % Run.STAGES));
+            Level level = LevelGen.generate(seed, (int) (seed % Run.FINAL));
             for (int[] door : new int[][] {{level.entryX, level.entryY}, {level.exitX, level.exitY}}) {
                 assertEquals(Tile.AIR, level.get(door[0], door[1]));
                 assertFalse(level.solid(door[0], door[1] - 1));
                 assertTrue(level.solid(door[0], door[1] + 1));
             }
             assertTrue(level.entryY <= RoomTemplates.H, "the entrance is in the top row of rooms");
-            assertTrue(level.exitY > LevelGen.H - 1 - RoomTemplates.H, "the exit is in the bottom row of rooms");
+            assertTrue(level.exitY > 2 * RoomTemplates.H, "the cat flap is in the lower half of the cave");
         }
     }
 
@@ -75,7 +75,7 @@ class LevelGenTest {
     @Test
     void spawnsSitInOpenCells() {
         for (long seed = 0; seed < 200; seed++) {
-            Level level = LevelGen.generate(seed, (int) (seed % Run.STAGES));
+            Level level = LevelGen.generate(seed, (int) (seed % Run.FINAL));
             for (Spawn s : level.spawns) {
                 assertFalse(level.solid(s.tx, s.ty), s.kind + " inside rock");
             }
@@ -83,11 +83,36 @@ class LevelGenTest {
     }
 
     @Test
-    void theThemeChangesAfterTheSecondStage() {
-        assertEquals(Theme.MINES, LevelGen.generate(5, 0).theme);
-        assertEquals(Theme.MINES, LevelGen.generate(5, 1).theme);
-        assertEquals(Theme.JUNGLE, LevelGen.generate(5, 2).theme);
-        assertEquals(Theme.ICE, LevelGen.generate(5, 4).theme);
+    void theStagesLoopThroughTheBiomesThenTheDogHouse() {
+        Theme[] expected = {Theme.MINES, Theme.JUNGLE, Theme.ICE, Theme.MINES, Theme.JUNGLE, Theme.ICE, Theme.DOGHOUSE};
+        for (int stage = 0; stage < Run.STAGES; stage++) {
+            assertEquals(expected[stage], Theme.forStage(stage), "stage " + (stage + 1));
+        }
+        assertEquals(Theme.JUNGLE, LevelGen.generate(5, 4).theme);
+        assertTrue(LevelGen.arena(5).arena);
+    }
+
+    @Test
+    void everyStageHasChestsMostlyWithinReach() {
+        int chests = 0, reachable = 0, stages = 0;
+        for (long seed = 0; seed < 200; seed++) {
+            Level level = LevelGen.generate(seed, (int) (seed % Run.FINAL));
+            boolean[] reach = Reach.from(level, level.entryX, level.entryY);
+            int here = 0;
+            for (Spawn s : level.spawns) {
+                if (s.kind == Spawn.Kind.CHEST_SMALL || s.kind == Spawn.Kind.CHEST_LARGE || s.kind == Spawn.Kind.CHEST_RARE) {
+                    here++;
+                    if (reach[s.tx + s.ty * level.w]) {
+                        reachable++;
+                    }
+                }
+            }
+            assertTrue(here >= 3, "seed " + seed + " has " + here + " chests");
+            chests += here;
+            stages++;
+        }
+        assertTrue(reachable * 10 >= chests * 8, reachable + " of " + chests + " chests reachable on foot");
+        System.out.println("chests per stage: " + (double) chests / stages);
     }
 
     @Test

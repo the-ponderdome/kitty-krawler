@@ -17,7 +17,7 @@ final class Creatures {
     /** Scurries back and forth along its ledge, fast, and squeaks. */
     static final class Mouse extends Enemy {
         Mouse() {
-            super(Kind.MOUSE, "A MOUSE", 10, 7, 1, 1);
+            super(Kind.MOUSE, "A MOUSE", 10, 7, 10, 20);
         }
 
         @Override
@@ -35,7 +35,7 @@ final class Creatures {
         private double rest;
 
         Snake() {
-            super(Kind.SNAKE, "A SNAKE", 14, 9, 2, 1);
+            super(Kind.SNAKE, "A SNAKE", 14, 9, 22, 20);
         }
 
         @Override
@@ -60,7 +60,7 @@ final class Creatures {
         boolean awake;
 
         Bat() {
-            super(Kind.BAT, "A BAT", 10, 8, 1, 1);
+            super(Kind.BAT, "A BAT", 10, 8, 10, 20);
         }
 
         @Override
@@ -84,7 +84,7 @@ final class Creatures {
         }
 
         @Override
-        void hurt(World world, int damage, double fromX) {
+        void hurt(World world, double damage, double fromX) {
             awake = true;
             super.hurt(world, damage, fromX);
         }
@@ -96,7 +96,7 @@ final class Creatures {
         private double hop = 0.5;
 
         Spider() {
-            super(Kind.SPIDER, "A SPIDER", 10, 8, 1, 1);
+            super(Kind.SPIDER, "A SPIDER", 10, 8, 12, 20);
         }
 
         @Override
@@ -137,7 +137,7 @@ final class Creatures {
         }
 
         @Override
-        void hurt(World world, int damage, double fromX) {
+        void hurt(World world, double damage, double fromX) {
             dropped = true;
             super.hurt(world, damage, fromX);
         }
@@ -148,7 +148,7 @@ final class Creatures {
         private double wait = 1;
 
         Frog() {
-            super(Kind.FROG, "A FROG", 12, 9, 1, 1);
+            super(Kind.FROG, "A FROG", 12, 9, 14, 20);
         }
 
         @Override

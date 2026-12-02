@@ -1,19 +1,22 @@
 package krawler;
 
-/** A thing in a stage other than the cat: creatures, traps in motion, loot and pots. */
+/** A thing in a stage other than the cat: creatures, traps in motion, loot, chests and pots. */
 abstract class Entity extends Body {
     /** What it is, for drawing and for the rules that care. */
     enum Kind {
         MOUSE, SNAKE, BAT, SPIDER, FROG,
-        ROCK, ARROW, BOMB, ROPE_SHOT,
-        POT, CRATE,
+        RAT_KING, TOAD, FROST_BAT, DOG,
+        ROCK, ARROW, BOMB, ROPE_SHOT, BARK,
+        POT, CRATE, CHEST, ITEM,
         GOLD, BIG_GOLD, GEM, BOMB_BAG, ROPE_PILE,
     }
 
     final Kind kind;
     boolean dead;
-    int hp = 1;
+    double hp = 1;
     int facing = 1;
+    /** How hard a hit pushes it back, in pixels per second. */
+    double knock = 90;
     /** Seconds left of the white flash after a hit. */
     double flash;
     /** A clock for animation. */
@@ -32,7 +35,7 @@ abstract class Entity extends Body {
     }
 
     /** How much touching it hurts the cat (0 for harmless things). */
-    int touchDamage() {
+    double touchDamage() {
         return 0;
     }
 
@@ -41,18 +44,18 @@ abstract class Entity extends Body {
         return "SOMETHING";
     }
 
-    /** Whether jumping on it squashes it. */
+    /** Whether jumping on it hurts it. */
     boolean stompable() {
         return false;
     }
 
-    void hurt(World world, int damage, double fromX) {
+    void hurt(World world, double damage, double fromX) {
         if (dead || !hittable()) {
             return;
         }
         hp -= damage;
         flash = 0.15;
-        vx = (centerX() < fromX ? -1 : 1) * 90;
+        vx = (centerX() < fromX ? -1 : 1) * knock;
         if (hp <= 0) {
             dead = true;
             died(world);
@@ -61,9 +64,9 @@ abstract class Entity extends Body {
         }
     }
 
-    /** A bomb went off nearby. */
+    /** A bomb went off nearby, or a rock landed on it. */
     void blast(World world, double fromX, double fromY) {
-        hurt(world, 99, fromX);
+        hurt(world, 9999, fromX);
     }
 
     /** Called once when it is destroyed by a hit. */

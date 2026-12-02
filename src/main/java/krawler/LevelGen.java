@@ -8,7 +8,8 @@ import java.util.Random;
  * Builds a stage the way Spelunky does: a 4 x 4 grid of rooms, a winding path of rooms from
  * the top row to the bottom one, each room stamped from a hand-made template with random
  * touches, then hazards, treasure and creatures sprinkled over it. The finished layout is
- * checked with Reach, and rebuilt until the exit can be reached on foot.
+ * checked with Reach, and rebuilt until the bottom of the cave can be reached on foot. Then the
+ * cat flap is hidden somewhere reachable in the lower half, and chests are set out.
  */
 final class LevelGen {
     static final int ROOMS_X = 4, ROOMS_Y = 4;
@@ -51,13 +52,48 @@ final class LevelGen {
         for (int attempt = 0; attempt < ATTEMPTS; attempt++) {
             layout(false);
             if (Reach.canReach(level, level.entryX, level.entryY, level.exitX, level.exitY)) {
-                populate();
+                finish();
                 return;
             }
         }
         fallbacks++;
         layout(true);
-        populate();
+        finish();
+    }
+
+    private void finish() {
+        boolean[] reachable = Reach.from(level, level.entryX, level.entryY);
+        hideFlap(reachable);
+        boolean[] taken = new boolean[W * H];
+        placeLoot(reachable, taken);
+        populate(taken);
+    }
+
+    // ---------------------------------------------------------------- the final stage
+
+    /** The big dog's hall: a long floor with a few platforms to jump between. */
+    static Level arena(long seed) {
+        int w = 46, h = 18;
+        Level level = new Level(w, h, Theme.DOGHOUSE, seed);
+        level.arena = true;
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                boolean frame = x == 0 || y == 0 || x == w - 1 || y == h - 1;
+                level.set(x, y, frame ? Tile.BEDROCK : y <= 2 || y >= h - 2 || x <= 1 || x >= w - 2 ? Tile.STONE : Tile.AIR);
+            }
+        }
+        int[][] platforms = {{6, 14, 4}, {16, 14, 3}, {27, 14, 3}, {36, 14, 4}, {21, 12, 4}, {10, 10, 3}, {33, 10, 3}};
+        for (int[] p : platforms) {
+            for (int x = p[0]; x < p[0] + p[2]; x++) {
+                level.set(x, p[1], Tile.DIRT);
+            }
+        }
+        level.entryX = 3;
+        level.entryY = h - 3;
+        level.exitX = level.entryX;
+        level.exitY = level.entryY;
+        level.changed.clear();
+        return level;
     }
 
     // ---------------------------------------------------------------- the path of rooms
@@ -343,14 +379,114 @@ final class LevelGen {
         level.changed.clear();
     }
 
+    // ---------------------------------------------------------------- the cat flap and loot
+
+    /**
+     * Hides the cat flap at a floor spot in the lower half of the cave, away from the entrance,
+     * more often off the main way down. It can be walked to from the entrance and also from the
+     * bottom of the main way down, where a cat that drops past it tends to end up. The end of the
+     * main path is the fallback.
+     */
+    private void hideFlap(boolean[] reachable) {
+        boolean[] fromBottom = Reach.from(level, level.exitX, level.exitY);
+        List<int[]> onPath = new ArrayList<>(), offPath = new ArrayList<>();
+        for (int y = 1 + 2 * RoomTemplates.H; y < H - 1; y++) {
+            for (int x = 2; x < W - 2; x++) {
+                if (!reachable[x + y * W] || !fromBottom[x + y * W] || !doorway(x, y)
+                        || Math.abs(x - level.entryX) + Math.abs(y - level.entryY) < 16) {
+                    continue;
+                }
+                int rx = (x - 1) / RoomTemplates.W, ry = (y - 1) / RoomTemplates.H;
+                (onPath(open[rx][ry]) ? onPath : offPath).add(new int[] {x, y});
+            }
+        }
+        List<int[]> pool = !offPath.isEmpty() && (onPath.isEmpty() || rng.nextInt(10) < 6) ? offPath : onPath;
+        if (!pool.isEmpty()) {
+            int[] spot = pool.get(rng.nextInt(pool.size()));
+            level.exitX = spot[0];
+            level.exitY = spot[1];
+        }
+        // Nothing sharp or shooting right at the flap: the fight around it is hard enough.
+        for (int y = level.exitY - 2; y <= level.exitY + 1; y++) {
+            for (int x = level.exitX - 3; x <= level.exitX + 3; x++) {
+                if (level.get(x, y) == Tile.SPIKES) {
+                    level.set(x, y, Tile.AIR);
+                }
+            }
+        }
+        for (int x = level.exitX - 9; x <= level.exitX + 9; x++) {
+            if (Tile.trap(level.get(x, level.exitY))) {
+                level.set(x, level.exitY, Tile.STONE);
+            }
+        }
+        level.changed.clear();
+    }
+
+    /** A floor cell with headroom, like a door needs. */
+    private boolean doorway(int x, int y) {
+        return level.get(x, y) == Tile.AIR && level.get(x, y - 1) == Tile.AIR && level.solid(x, y + 1)
+                && !level.rope(x, y);
+    }
+
+    /**
+     * Chests and a lucky cat, at most one to a room, nearly all where the cat can walk to.
+     * Count and kinds follow Risk of Rain 2's mix: mostly small chests, a big one or two, and
+     * now and then a golden one.
+     */
+    private void placeLoot(boolean[] reachable, boolean[] taken) {
+        List<Spawn.Kind> loot = new ArrayList<>();
+        for (int i = 3 + rng.nextInt(3); i > 0; i--) {
+            loot.add(Spawn.Kind.CHEST_SMALL);
+        }
+        loot.add(Spawn.Kind.CHEST_LARGE);
+        if (rng.nextInt(5) < 2) {
+            loot.add(Spawn.Kind.CHEST_LARGE);
+        }
+        if (rng.nextInt(5) == 0) {
+            loot.add(Spawn.Kind.CHEST_RARE);
+        }
+        if (rng.nextInt(5) < 3) {
+            loot.add(Spawn.Kind.SHRINE);
+        }
+        List<int[]> spots = new ArrayList<>();
+        for (int y = 1; y < H - 1; y++) {
+            for (int x = 2; x < W - 2; x++) {
+                boolean roomy = doorway(x, y) && level.open(x - 1, y) && level.open(x + 1, y)
+                        && level.get(x, y + 1) != Tile.LADDER;
+                boolean clear = Math.abs(x - level.entryX) + Math.abs(y - level.entryY) > 4
+                        && Math.abs(x - level.exitX) + Math.abs(y - level.exitY) > 3;
+                // One in six may sit somewhere only a bomb or a rope gets to.
+                if (roomy && clear && (reachable[x + y * W] || rng.nextInt(6) == 0)) {
+                    spots.add(new int[] {x, y});
+                }
+            }
+        }
+        boolean[] roomUsed = new boolean[ROOMS_X * ROOMS_Y];
+        for (Spawn.Kind kind : loot) {
+            for (int tries = 0; tries < 30 && !spots.isEmpty(); tries++) {
+                int[] spot = spots.remove(rng.nextInt(spots.size()));
+                int room = (spot[0] - 1) / RoomTemplates.W + (spot[1] - 1) / RoomTemplates.H * ROOMS_X;
+                if (!roomUsed[room]) {
+                    roomUsed[room] = true;
+                    taken[spot[0] + spot[1] * W] = true;
+                    level.spawns.add(new Spawn(kind, spot[0], spot[1]));
+                    break;
+                }
+            }
+        }
+    }
+
     // ---------------------------------------------------------------- creatures and things
 
-    private void populate() {
+    private void populate(boolean[] taken) {
         Theme theme = level.theme;
         double walkers = 0.045 + 0.014 * stage;
         double hangers = 0.03 + 0.012 * stage;
         double rocks = 0.012 + 0.006 * stage;
         for (int[] s : treasureSpots) {
+            if (taken[s[0] + s[1] * W]) {
+                continue;
+            }
             if (s[2] == 1) {
                 level.spawns.add(new Spawn(rng.nextBoolean() ? Spawn.Kind.GEM : Spawn.Kind.BIG_GOLD, s[0], s[1]));
             } else {
@@ -366,7 +502,7 @@ final class LevelGen {
         }
         for (int y = 1; y < H - 1; y++) {
             for (int x = 1; x < W - 1; x++) {
-                if (level.get(x, y) != Tile.AIR || level.rope(x, y)) {
+                if (level.get(x, y) != Tile.AIR || level.rope(x, y) || taken[x + y * W]) {
                     continue;
                 }
                 boolean floor = level.solid(x, y + 1);

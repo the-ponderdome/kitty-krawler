@@ -40,7 +40,7 @@ class WorldTest {
         assertEquals(1, world.entities.size());
         TestLevels.hold(world, 3);
         assertEquals(0, world.entities.stream().filter(e -> e.kind == Entity.Kind.BOMB).count());
-        assertTrue(world.run.hearts < CatType.PUMA.hearts);
+        assertTrue(world.run.health < CatType.PUMA.health * 0.7, "a bomb takes 40% of max health");
         assertFalse(world.level.solid(1, 2), "the floor under it is gone");
     }
 
@@ -56,7 +56,7 @@ class WorldTest {
             Input in = new Input();
             in.set(Input.Button.CLAW, true);
             world.step(in, 1.0 / 60);
-            assertEquals(2 - cat.claw, Math.max(0, snake.hp), cat.name);
+            assertEquals(Math.max(0, 22 - cat.claw), Math.max(0, snake.hp), 1e-9, cat.name);
             assertEquals(cat == CatType.PUMA, snake.dead);
         }
     }
@@ -77,7 +77,7 @@ class WorldTest {
         world.player.peakBottom = world.player.bottom();
         TestLevels.hold(world, 0.4);
         assertTrue(mouse.dead);
-        assertEquals(CatType.CLAUDE.hearts, world.run.hearts);
+        assertEquals(CatType.CLAUDE.health, world.run.health);
         assertEquals(1, world.run.kills);
     }
 
@@ -90,7 +90,7 @@ class WorldTest {
         snake.placeOnTile(3, 1);
         world.entities.add(snake);
         TestLevels.hold(world, 1, Input.Button.RIGHT);
-        assertEquals(CatType.CLAUDE.hearts - 1, world.run.hearts);
+        assertEquals(CatType.CLAUDE.health - 20, world.run.health, 1.5, "a bite, less a little regeneration");
         assertEquals(Player.State.NORMAL, world.player.state);
     }
 
@@ -108,7 +108,7 @@ class WorldTest {
         TestLevels.hold(world, 0.05);
         assertEquals(Tile.TRAP_SPENT, world.level.get(11, 2));
         TestLevels.hold(world, 1);
-        assertEquals(CatType.PUMA.hearts - 2, world.run.hearts);
+        assertEquals(CatType.PUMA.health - 35, world.run.health, 1.5);
     }
 
     @Test
@@ -123,7 +123,7 @@ class WorldTest {
         crate.placeOnTile(6, 1);
         world.entities.add(crate);
         TestLevels.hold(world, 0.8, Input.Button.RIGHT);
-        assertEquals(500, world.run.gold);
+        assertEquals(10, world.run.gold, "a big nugget at the start of a run");
         Input in = new Input();
         in.set(Input.Button.CLAW, true);
         world.step(in, 1.0 / 60);
@@ -150,7 +150,7 @@ class WorldTest {
         world.player.x = 3 * Tile.SIZE + 3;
         TestLevels.hold(world, 1.5);
         assertTrue(rock.dead);
-        assertEquals(CatType.PUMA.hearts - 2, world.run.hearts);
+        assertEquals(CatType.PUMA.health - 35, world.run.health, 1.5);
     }
 
     @Test
@@ -183,10 +183,11 @@ class WorldTest {
         assertEquals(CatType.PUMA, game.run.cat);
         long seed = game.run.seed;
 
-        // Clear 1-1 and 1-2 by stepping into the exit doors.
+        // Clear stages 1 and 2 through their cat flaps.
         for (int stage = 0; stage < 2; stage++) {
             World world = game.world;
             world.entities.clear();
+            world.flap.state = Objective.State.OPEN;
             world.player.placeOnTile(world.level.exitX, world.level.exitY);
             world.player.onGround = true;
             step(game, in, 0.2);
@@ -197,7 +198,7 @@ class WorldTest {
             assertEquals(Game.Screen.PLAY, game.screen);
         }
         assertEquals(2, game.run.stage);
-        assertEquals(Theme.JUNGLE, game.world.level.theme);
+        assertEquals(Theme.ICE, game.world.level.theme, "the third stage is on the ice");
 
         game.world.player.die(game.world, "A TEST");
         step(game, in, 1.6);
@@ -206,7 +207,7 @@ class WorldTest {
         press(game, in, Input.Button.RESTART);
         assertEquals(Game.Screen.PLAY, game.screen);
         assertEquals(0, game.run.stage);
-        assertEquals(CatType.PUMA.hearts, game.run.hearts);
+        assertEquals(CatType.PUMA.health, game.run.health);
         assertNotEquals(seed, game.run.seed);
     }
 

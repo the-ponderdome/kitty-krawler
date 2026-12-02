@@ -54,12 +54,14 @@ final class Things {
         }
 
         @Override
-        void hurt(World world, int damage, double fromX) {
-            // Claws can't hurt a rock, but a bomb breaks it.
-            if (damage >= 10) {
-                dead = true;
-                world.debris(centerX(), centerY(), 0x8a8078, 10);
-            }
+        void hurt(World world, double damage, double fromX) {
+            // Claws can't hurt a rock.
+        }
+
+        @Override
+        void blast(World world, double fromX, double fromY) {
+            dead = true;
+            world.debris(centerX(), centerY(), 0x8a8078, 10);
         }
 
         @Override
@@ -131,14 +133,16 @@ final class Things {
         }
 
         @Override
-        void hurt(World world, int damage, double fromX) {
-            // A swipe bats it away; another explosion sets it off.
-            if (damage >= 10) {
-                fuse = Math.min(fuse, 0.05);
-            } else {
-                vx = (centerX() < fromX ? -1 : 1) * 160;
-                vy = -120;
-            }
+        void hurt(World world, double damage, double fromX) {
+            // A swipe bats it away.
+            vx = (centerX() < fromX ? -1 : 1) * 160;
+            vy = -120;
+        }
+
+        @Override
+        void blast(World world, double fromX, double fromY) {
+            // Another explosion sets it off.
+            fuse = Math.min(fuse, 0.05);
         }
 
         @Override
@@ -213,12 +217,13 @@ final class Things {
             this.color = color;
         }
 
+        /** Values are before difficulty: richer later, as prices are. */
         static Pickup gold(boolean big) {
-            return big ? new Pickup(Kind.BIG_GOLD, 500, 0) : new Pickup(Kind.GOLD, 100, 0);
+            return big ? new Pickup(Kind.BIG_GOLD, 10, 0) : new Pickup(Kind.GOLD, 4, 0);
         }
 
         static Pickup gem(int color) {
-            return new Pickup(Kind.GEM, 800 + 400 * color, color);
+            return new Pickup(Kind.GEM, 15 + 5 * color, color);
         }
 
         @Override
@@ -231,6 +236,116 @@ final class Things {
                 vy = -fallSpeed * 0.3;
                 onGround = false;
             }
+        }
+    }
+
+    /** Something to spend gold on. Press Up at it to pay and open it. */
+    static final class Chest extends Entity {
+        enum Type {
+            SMALL("CHEST", 25, 14, 10), LARGE("BIG CHEST", 50, 18, 13), RARE("GOLDEN CHEST", 250, 16, 12),
+            SHRINE("LUCKY CAT", 20, 12, 16);
+
+            final String title;
+            /** Price at the start of a run; it grows with the difficulty. */
+            final int base;
+            final double w, h;
+
+            Type(String title, int base, double w, double h) {
+                this.title = title;
+                this.base = base;
+                this.w = w;
+                this.h = h;
+            }
+        }
+
+        /** A lucky cat pays out at most this many times. */
+        static final int SHRINE_WINS = 2;
+        /** And each try pays out with this chance. */
+        static final double SHRINE_CHANCE = 0.45;
+
+        final Type type;
+        int price;
+        boolean open;
+        int wins;
+        /** Seconds since it was last used, for a little wobble. */
+        double used = 9;
+
+        Chest(Type type, int price) {
+            super(Kind.CHEST, type.w, type.h);
+            this.type = type;
+            this.price = price;
+        }
+
+        @Override
+        void update(World world, double dt) {
+            used += dt;
+            tumble(world, dt, 8);
+        }
+
+        /** Which tier of item comes out, for a roll from 0 to 1, as Risk of Rain 2's chests. */
+        Item.Tier tier(double roll) {
+            return switch (type) {
+                case SMALL, SHRINE -> roll < 0.79 ? Item.Tier.COMMON : roll < 0.99 ? Item.Tier.UNCOMMON : Item.Tier.RARE;
+                case LARGE -> roll < 0.8 ? Item.Tier.UNCOMMON : Item.Tier.RARE;
+                case RARE -> Item.Tier.RARE;
+            };
+        }
+    }
+
+    /** An item waiting on the ground, glowing in its tier's color. Walk into it to take it. */
+    static final class ItemDrop extends Entity {
+        final Item item;
+        double delay = 0.5;
+
+        ItemDrop(Item item) {
+            super(Kind.ITEM, 10, 10);
+            this.item = item;
+        }
+
+        @Override
+        void update(World world, double dt) {
+            anim += dt;
+            delay -= dt;
+            double fallSpeed = vy;
+            tumble(world, dt, 4);
+            if (onGround && fallSpeed > 120) {
+                vy = -fallSpeed * 0.35;
+                onGround = false;
+            }
+        }
+    }
+
+    /** A bark from the big dog: a ring of sound that rolls along the ground. Jump over it. */
+    static final class Bark extends Entity {
+        final double damage;
+        double life = 3;
+
+        Bark(int facing, double damage) {
+            super(Kind.BARK, 10, 12);
+            this.facing = facing;
+            this.damage = damage;
+            vx = facing * 150;
+        }
+
+        @Override
+        void update(World world, double dt) {
+            anim += dt;
+            life -= dt;
+            Physics.move(world.level, this, dt);
+            if (hitWall != 0 || life <= 0) {
+                dead = true;
+                world.dust(centerX(), bottom(), 5);
+            }
+        }
+
+        @Override
+        double touchDamage() {
+            return damage;
+        }
+
+        @Override
+        String killerName() {
+            return "A BARK";
         }
     }
 

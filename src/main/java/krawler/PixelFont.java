@@ -61,5 +61,40 @@ final class PixelFont {
         shadowed(g, text, x - width(text, scale) / 2, y, scale, color);
     }
 
+    // 3 x 5 digits for item counts: rows top to bottom, three bits each, left bit first.
+    private static final int[] TINY = {
+        075557, 026227, 071747, 071717, 055711, 074717, 074757, 071122, 075757, 075717,
+    };
+
+    static int tinyWidth(String digits) {
+        return digits.isEmpty() ? 0 : digits.length() * 4 - 1;
+    }
+
+    /** Little digits with a dark outline, readable over an icon. */
+    static void tiny(CanvasRenderingContext2D g, String digits, int x, int y, String color) {
+        for (int pass = 0; pass < 2; pass++) {
+            g.setFillStyle(pass == 0 ? "#0b0a10" : color);
+            for (int i = 0; i < digits.length(); i++) {
+                int d = digits.charAt(i) - '0';
+                if (d < 0 || d > 9) {
+                    continue;
+                }
+                for (int row = 0; row < 5; row++) {
+                    int bits = (TINY[d] >> (3 * (4 - row))) & 7;
+                    for (int col = 0; col < 3; col++) {
+                        if ((bits & (4 >> col)) != 0) {
+                            int px = x + i * 4 + col, py = y + row;
+                            if (pass == 0) {
+                                g.fillRect(px - 1, py - 1, 3, 3);
+                            } else {
+                                g.fillRect(px, py, 1, 1);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     private PixelFont() {}
 }
