@@ -9,6 +9,8 @@ A cave-crawling roguelike platformer starring two cats, Puma and Claude. Play fe
 
 This runs the tests and writes `dist/game.js`. Serve `dist/` (for example `python3 -m http.server -d dist`) and open `index.html`.
 
+Public link to share: https://the-ponderdome.github.io/kitty-krawler-play/ (only the built game, from the public repository `the-ponderdome/kitty-krawler-play`). After every rebuild, run `./publish-play.sh` to update it.
+
 ## The game
 
 Pick a cat and dive through seven stages. The caves loop through the biomes twice, getting harder each time: stage 1 the mines, 2 the jungle, 3 the ice caves (slippery floors), then 4 to 6 the same biomes again, deeper and busier. Stage 7 is the dog house, where the big dog waits. Beat it and the run is won.
