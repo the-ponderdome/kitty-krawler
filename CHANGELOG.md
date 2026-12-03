@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A SETTINGS screen, from the title screen or the pause screen (press Claw): brightness in five steps from the old darkness to fully lit, the size of the cat's light, quality (Normal, or Fast for slow computers), and an FPS counter. Saved in the browser. On a slow computer the game switches itself to Fast once, with a note, unless you picked a quality.
+- The game runs much smoother on slow computers.
 - The game has a public link to share: https://the-ponderdome.github.io/kitty-krawler-play/
 - A CONTROLS screen, from the title screen or the pause screen (press Jump): change the keys (up to three per action) and the gamepad button for every action, with swaps when a key is taken and a reset to the defaults. The controls are saved in the browser, and the title screen and every hint show the keys as they are set.
 

@@ -95,6 +95,10 @@ On the CONTROLS screen each action has up to three keys and one gamepad button. 
 
 Ledges: push into a wall while falling past its top edge to grab it, then press Up to climb on, Jump to jump off, or Down to let go. Down + Jump on a ladder top drops through it.
 
+## Settings
+
+Pick SETTINGS on the title screen, or press Claw on the pause screen. Brightness has five steps, from the original dark caves to fully lit. Cat light sets the size of the light around the cat. Quality is Normal or Fast: Fast uses a quarter-size light map, half the particles and no ring wash, for slow computers. Show FPS puts a frame counter in the corner. The game saves these in the browser. After four slow seconds of play it switches itself to Fast once, with a note, unless the player has picked a quality.
+
 ## For testing
 
 - `?seed=ABC123` starts the first run on that seed (the seed shows in the corner of the screen).
@@ -107,7 +111,7 @@ Ledges: push into a wall while falling past its top edge to grab it, then press 
 
 Package `krawler`, split by concern:
 
-- Rules with no browser code, tested with JUnit: `Game` (screens), `Run` (what lasts a whole run: cat, seed, stage, gold, health, level, items and the stats they add up to), `Difficulty` (the coefficient and everything scaled from it), `Item` and `Stats` (each item is one enum entry: tier, name, effect, icon and small hooks), `World` (one stage and how things in it meet), `Objective` (the cat flap), `Director` (creatures arriving over time), `Player`, `Creatures`, `Boss`, `Things` (including chests and item drops), `Physics` and `Body`, `Level` and `Tile`, `LevelGen`, `RoomTemplates` and `Reach` (generation and the on-foot path check), `Input` (the actions), `Bindings` (which keys and gamepad buttons press each action, the swap rule, saving to a line of text) and `ControlsMenu` (the controls screen), `Bot`.
+- Rules with no browser code, tested with JUnit: `Game` (screens), `Run` (what lasts a whole run: cat, seed, stage, gold, health, level, items and the stats they add up to), `Difficulty` (the coefficient and everything scaled from it), `Item` and `Stats` (each item is one enum entry: tier, name, effect, icon and small hooks), `World` (one stage and how things in it meet), `Objective` (the cat flap), `Director` (creatures arriving over time), `Player`, `Creatures`, `Boss`, `Things` (including chests and item drops), `Physics` and `Body`, `Level` and `Tile`, `LevelGen`, `RoomTemplates` and `Reach` (generation and the on-foot path check), `Input` (the actions), `Bindings` (which keys and gamepad buttons press each action, the swap rule, saving to a line of text) and `ControlsMenu` (the controls screen), `Settings` and `SettingsMenu` (the settings and their screen), `FrameClock` (fixed steps per frame, at most four), `Bot`.
 - Browser side: `Main` (keyboard, gamepad, mouse, loop), `Renderer` (the cave), `Hud` (everything over it: the bar, items, objective, pause and end screens), `Terrain`, `Painter`, `Art`, `Coat`, `PixelFont`, `Audio` (Web Audio sound effects made in code).
 
 To add an item, add one entry to `Item`: tier, name, one-line effect, a 12 x 12 icon as text, and whichever hooks it needs (`stats`, `onHit`, `onKill`, `update`, `stage`, `picked`, `saves`).
